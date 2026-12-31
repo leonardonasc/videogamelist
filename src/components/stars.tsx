@@ -15,7 +15,7 @@ export function Stars({ rating, className = "text-green" }: { rating: number | n
 }
 
 export function LikedMark({ liked }: { liked: boolean }) {
-  return liked ? <Heart aria-label="Curtiu" className="inline size-3.5 fill-orange text-orange" /> : null;
+  return liked ? <Heart aria-label="Curtiu" className="inline size-3.5 shrink-0 fill-orange text-orange" /> : null;
 }
 
 export function ReplayMark({ replay }: { replay: boolean }) {

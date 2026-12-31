@@ -18,6 +18,7 @@
   --c-orange: #ff9010;
   --c-yellow: #e6c84c;
   --c-red: #ff6b5e;
+  --c-pink: #f178b6;
   --c-field: #2c3440;
   --c-bar: #567;
   --c-accent: #00e054;
@@ -39,6 +40,7 @@ html[data-theme="light"] {
   --c-orange: #a84f00;
   --c-yellow: #7d6300;
   --c-red: #bd2c20;
+  --c-pink: #b02a72;
   --c-field: #ffffff;
   --c-bar: #9fb0c0;
   --c-accent: #007a35;
@@ -59,6 +61,7 @@ html[data-theme="light"] {
   --color-orange: var(--c-orange);
   --color-yellow: var(--c-yellow);
   --color-red: var(--c-red);
+  --color-pink: var(--c-pink);
   --color-field: var(--c-field);
   --color-bar: var(--c-bar);
   --color-accent: var(--c-accent);

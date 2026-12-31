@@ -9,6 +9,8 @@ import { getWikidataGame, searchWikidata, type WikidataGame, wikidataCompanies, 
 
 interface Provider {
   label: string;
+  /** Como ficam gravados os jogos que têm versão na Steam. */
+  source: "igdb" | "steam";
   browse(params: BrowseParams, limit?: number): Promise<BrowseResult>;
   /** Empresas cujo nome contém o texto. */
   companies(query: string): Promise<string[]>;
@@ -16,9 +18,14 @@ interface Provider {
   quick?(query: string, limit: number): Promise<ExternalGame[]>;
   /** Com alguns filtros só existe a ordem por popularidade. */
   canSort(params: Pick<BrowseParams, "platform">): boolean;
+  /** Jogos do catálogo que correspondem a estes ids da Steam. */
+  fromSteam(appids: number[]): Promise<ExternalGame[]>;
 }
 
 export const STALE_AFTER = 7 * 24 * 60 * 60 * 1000;
+function chunks<T>(items: T[], size: number): T[][] {
+  return Array.from({ length: Math.ceil(items.length / size) }, (_, i) => items.slice(i * size, (i + 1) * size));
+}
 const day = (unix?: number) => (unix ? new Date(unix * 1000).toISOString().slice(0, 10) : null);
 
 /* ---------- IGDB ---------- */
@@ -35,13 +42,15 @@ type IgdbGame = {
   screenshots?: { image_id: string }[];
   genres?: { name: string }[];
   platforms?: { id: number; name: string }[];
+  external_games?: { uid?: string; external_game_source?: number }[];
   involved_companies?: { developer: boolean; publisher: boolean; company?: { name: string } }[];
 };
 
 const IGDB_FIELDS =
   "fields name,slug,summary,first_release_date,total_rating,cover.image_id,artworks.image_id,screenshots.image_id," +
   "genres.name,platforms.name,involved_companies.developer,involved_companies.publisher," +
-  "involved_companies.company.name;";
+  "involved_companies.company.name,external_games.uid,external_games.external_game_source;";
+const IGDB_STEAM = 1;
 // Jogo principal, expansão independente, remake, remaster e versão expandida.
 const IGDB_BASE = "version_parent = null & game_type = (0,4,8,9,10)";
 const igdbImage = (id: string, size: string) => `https://images.igdb.com/igdb/image/upload/t_${size}/${id}.jpg`;
@@ -100,12 +109,14 @@ async function igdbGames(body: string): Promise<ExternalGame[]> {
       publishers: companies("publisher"),
       screenshots: g.screenshots?.slice(0, 8).map((s) => igdbImage(s.image_id, "720p")) ?? [],
       externalScore: g.total_rating ? Math.round(g.total_rating) : null,
+      steamAppId: Number(g.external_games?.find((x) => x.external_game_source === IGDB_STEAM)?.uid) || null,
     };
   });
 }
 
 const igdb: Provider = {
   label: "IGDB",
+  source: "igdb",
   canSort: () => true,
   async browse({ query, genre, platform, company, sort, page }, limit = PAGE_SIZE) {
     const now = Math.floor(Date.now() / 1000);
@@ -134,6 +145,16 @@ const igdb: Provider = {
     const found = await igdbQuery<{ name: string }>("companies", `fields name; where name ~ *"${igdbText(query)}"* & (developed != null | published != null); limit 12;`);
     return found.map((c) => c.name);
   },
+  async fromSteam(appids) {
+    const found: ExternalGame[] = [];
+    for (const ids of chunks(appids, 200)) {
+      const uids = ids.map((id) => `"${id}"`).join(",");
+      found.push(...(await igdbGames(`where external_games.external_game_source = ${IGDB_STEAM} & external_games.uid = (${uids}); limit 500;`)));
+    }
+    // O filtro olha cada lista separadamente: o uid achado pode ser o de outra loja.
+    const wanted = new Set(appids);
+    return found.filter((g) => g.steamAppId && wanted.has(g.steamAppId));
+  },
 };
 
 /* ---------- Steam (sem chave) ---------- */
@@ -154,8 +175,16 @@ type SteamItem = {
 
 const STEAM_CDN = "https://shared.akamai.steamstatic.com/store_item_assets/";
 
+/** O endereço da consulta leva todos os ids, então as grandes vão em partes. */
 async function steamItems(appids: number[]): Promise<ExternalGame[]> {
-  if (!appids.length) return [];
+  const found: ExternalGame[] = [];
+  for (const ids of chunks(appids, 50)) found.push(...(await steamItemsPart(ids)));
+  return found;
+}
+
+const STEAM_SOFTWARE = 6;
+
+async function steamItemsPart(appids: number[]): Promise<ExternalGame[]> {
   const input = {
     ids: appids.map((appid) => ({ appid })),
     context: { language: "brazilian", country_code: "BR" },
@@ -178,7 +207,7 @@ async function steamItems(appids: number[]): Promise<ExternalGame[]> {
 
   return appids.flatMap((appid) => {
     const g = byId.get(appid);
-    if (!g || g.success !== 1 || !g.name) return [];
+    if (!g || g.success !== 1 || !g.name || g.type === STEAM_SOFTWARE) return [];
     const asset = (file?: string) =>
       file && g.assets ? STEAM_CDN + g.assets.asset_url_format.replace("${FILENAME}", file) : null;
     const { windows, mac, steamos_linux } = g.platforms ?? {};
@@ -197,6 +226,7 @@ async function steamItems(appids: number[]): Promise<ExternalGame[]> {
       publishers: g.basic_info?.publishers?.map((d) => d.name) ?? [],
       screenshots: g.screenshots?.all_ages_screenshots?.slice(0, 8).map((s) => STEAM_CDN + s.filename) ?? [],
       externalScore: g.reviews?.summary_filtered?.percent_positive ?? null,
+      steamAppId: appid,
     };
   });
 }
@@ -292,6 +322,7 @@ async function loadWikidata(found: WikidataGame[]): Promise<ExternalGame[]> {
 
 const openCatalog: Provider = {
   label: "Steam, Wikidata e Wikipédia",
+  source: "steam",
   canSort: ({ platform }) => !platform || platform in STEAM_OS,
   async browse(params, limit = PAGE_SIZE) {
     const { query, company, platform } = params;
@@ -324,6 +355,7 @@ const openCatalog: Provider = {
     return { games: merged, more: ok.some((r) => r.more), partial: failed.length > 0 || merged.some((g) => g.fetchedAt?.getTime() === 0) };
   },
   companies: wikidataCompanies,
+  fromSteam: loadSteam,
   quick: async (query, limit) => loadSteam(await steamSearch({ query, sort: "populares", page: 1 }, limit)),
 };
 

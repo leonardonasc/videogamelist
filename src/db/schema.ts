@@ -1,8 +1,10 @@
 import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   boolean,
   check,
   date,
+  foreignKey,
   index,
   integer,
   pgEnum,
@@ -32,6 +34,12 @@ export const user = pgTable("user", {
   bio: text("bio"),
   location: text("location"),
   website: text("website"),
+  /** O banner é a arte de um jogo da pessoa: aqui só fica qual jogo, qual imagem e o enquadramento. */
+  bannerGameId: integer("banner_game_id").references((): AnyPgColumn => games.id, { onDelete: "set null" }),
+  /** Uma das imagens do jogo; nulo usa a arte principal. */
+  bannerUrl: text("banner_url"),
+  /** Altura do recorte, de 0 (topo) a 100 (base). */
+  bannerPosition: smallint("banner_position").notNull().default(25),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
@@ -107,9 +115,28 @@ export const games = pgTable(
     publishers: text("publishers").array().notNull().default(sql`'{}'`),
     screenshots: text("screenshots").array().notNull().default(sql`'{}'`),
     externalScore: smallint("external_score"),
+    /** Id na Steam, venha o jogo de lá ou de outra fonte. É o que liga o jogo às conquistas. */
+    steamAppId: integer("steam_app_id"),
+    achievementsAt: timestamp("achievements_at", { withTimezone: true }),
     fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex("games_source_external_idx").on(t.source, t.externalId)],
+  (t) => [uniqueIndex("games_source_external_idx").on(t.source, t.externalId), index("games_steam_app_idx").on(t.steamAppId)],
+);
+
+/** Conquistas de um jogo, com a porcentagem de jogadores da Steam que tem cada uma. */
+export const achievements = pgTable(
+  "achievements",
+  {
+    gameId: integer("game_id").notNull().references(() => games.id, { onDelete: "cascade" }),
+    key: text("key").notNull(),
+    position: smallint("position").notNull(),
+    name: text("name").notNull(),
+    description: text("description"),
+    icon: text("icon"),
+    hidden: boolean("hidden").notNull().default(false),
+    percent: real("percent").notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.gameId, t.key] })],
 );
 
 /* ---------- biblioteca ---------- */
@@ -172,6 +199,57 @@ export const logs = pgTable(
     index("logs_game_idx").on(t.gameId),
     index("logs_created_idx").on(t.createdAt),
     check("logs_rating_range", sql`${t.rating} between 1 and 10`),
+  ],
+);
+
+/* ---------- Steam ---------- */
+
+export const steamAccounts = pgTable("steam_accounts", {
+  userId: text("user_id").primaryKey().references(() => user.id, { onDelete: "cascade" }),
+  /** SteamID64: não cabe em um number, então fica como texto. */
+  steamId: text("steam_id").notNull().unique(),
+  personaName: text("persona_name").notNull(),
+  profileUrl: text("profile_url").notNull(),
+  /** Última vez que a lista de jogos foi lida. */
+  syncedAt: timestamp("synced_at", { withTimezone: true }),
+  createdAt: createdAt(),
+});
+
+/** O que a Steam diz de cada jogo de alguém. As horas também vão para `entries`. */
+export const steamGames = pgTable(
+  "steam_games",
+  {
+    userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+    gameId: integer("game_id").notNull().references(() => games.id, { onDelete: "cascade" }),
+    minutes: integer("minutes").notNull(),
+    lastPlayedAt: timestamp("last_played_at", { withTimezone: true }),
+    unlocked: smallint("unlocked").notNull().default(0),
+    total: smallint("total").notNull().default(0),
+    /**
+     * auto: aparece. hidden: a pessoa tirou da conta. private: marcado como privado na Steam.
+     * shown: a pessoa pediu para mostrar, mesmo que a Steam diga que é privado.
+     */
+    visibility: text("visibility", { enum: ["auto", "hidden", "private", "shown"] }).notNull().default("auto"),
+    /** Nulo: as conquistas ainda precisam ser lidas. */
+    checkedAt: timestamp("checked_at", { withTimezone: true }),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.gameId] }), index("steam_games_game_idx").on(t.gameId)],
+);
+
+export const unlocks = pgTable(
+  "unlocks",
+  {
+    userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+    gameId: integer("game_id").notNull(),
+    key: text("key").notNull(),
+    /** A Steam não sabe a data das conquistas mais antigas. */
+    unlockedAt: timestamp("unlocked_at", { withTimezone: true }),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.gameId, t.key] }),
+    index("unlocks_recent_idx").on(t.userId, t.unlockedAt),
+    index("unlocks_achievement_idx").on(t.gameId, t.key),
+    foreignKey({ columns: [t.gameId, t.key], foreignColumns: [achievements.gameId, achievements.key] }).onDelete("cascade"),
   ],
 );
 

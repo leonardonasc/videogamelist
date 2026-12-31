@@ -87,6 +87,34 @@ await step("busca e página do jogo", async () => {
   await ana.locator('button[aria-pressed="true"]', { hasText: "Jogando" }).waitFor();
 });
 
+await step("Ctrl K: páginas, pessoas e fechar", async () => {
+  await ana.goto("/");
+  await ana.waitForLoadState("networkidle");
+  await ana.keyboard.press("Control+k");
+  const search = ana.getByRole("combobox");
+  await search.fill("diario");
+  await ana.getByRole("option", { name: "Meu diário" }).click();
+  await ana.waitForURL("**/diario");
+  await ana.keyboard.press("Control+k");
+  await search.fill(biaName);
+  await ana.getByRole("option", { name: `@${biaName}` }).click();
+  await ana.waitForURL(`**/u/${biaName}`);
+  await ana.keyboard.press("Control+k");
+  await search.waitFor();
+  await ana.keyboard.press("Control+k");
+  await search.waitFor({ state: "detached" });
+});
+
+await step("banner do perfil com a arte de um jogo", async () => {
+  await ana.goto(`/u/${anaName}`);
+  await ana.getByRole("button", { name: "Escolher banner" }).click();
+  const dialog = ana.getByRole("dialog");
+  await dialog.locator("li button").first().click();
+  await dialog.getByRole("button", { name: "Usar como banner" }).click();
+  await toast(ana, "Banner atualizado.");
+  await ana.getByRole("button", { name: "Trocar banner" }).waitFor();
+});
+
 await step("menu de contexto: status, nota, curtir e favorito", async () => {
   await ana.goto("/jogos");
   // Pula "Em alta", que pode trazer o jogo já marcado no passo anterior.
@@ -278,8 +306,8 @@ await step("configurações: perfil e troca de senha", async () => {
 await step("todas as abas do perfil, no computador e no celular", async () => {
   const profile = `/u/${anaName}`;
   const visits = [
-    ...["", "/jogos", "/diario", "/reviews", "/listas", "/curtidas", "/amigos", "/estatisticas"].map((tab) => [1280, profile + tab]),
-    ...["/", "/jogos", game, profile, `${profile}/diario`, `${profile}/estatisticas`, reviewUrl, listUrl, "/membros"].map((url) => [390, url]),
+    ...["", "/jogos", "/diario", "/reviews", "/listas", "/curtidas", "/amigos", "/conquistas", "/estatisticas"].map((tab) => [1280, profile + tab]),
+    ...["/", "/jogos", game, `${game}/conquistas`, `${game}/ranking`, profile, `${profile}/diario`, `${profile}/estatisticas`, reviewUrl, listUrl, "/membros"].map((url) => [390, url]),
   ];
   // Quatro abas por vez, na mesma sessão.
   await Promise.all(

@@ -1,6 +1,6 @@
 "use client";
 
-import { Heart, ListPlus, PenLine, Plus, SlidersHorizontal, Trophy } from "lucide-react";
+import { Heart, ListPlus, PenLine, Plus, SlidersHorizontal, Trash2, Trophy } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type GameCard, STATUS, STATUSES } from "@/lib/shared";
@@ -104,6 +104,11 @@ export function GamePanel({ game }: { game: GameCard }) {
       >
         <ListPlus className="size-4" /> Adicionar à lista
       </MenuButton>
+      {!!(entry.status || entry.rating || entry.hours) && (
+        <button type="button" className={`${row} hover:text-red!`} onClick={() => void app.removeGame(game)}>
+          <Trash2 className="size-4" /> Remover da minha conta
+        </button>
+      )}
     </div>
   );
 }

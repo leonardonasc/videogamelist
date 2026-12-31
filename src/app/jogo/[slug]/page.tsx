@@ -3,19 +3,21 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Fragment, type ReactNode, Suspense } from "react";
+import { AchievementList, AchievementRow, Progress } from "@/components/achievements";
 import { Cover } from "@/components/cover";
+import { GameNumbers } from "@/components/game-numbers";
 import { GamePanel } from "@/components/game-panel";
-import { GameBackground, GameColors } from "@/components/game-theme";
 import { ListCard } from "@/components/list-card";
 import { ReviewCard } from "@/components/review";
 import { Histogram, Stars, StatusLabel } from "@/components/stars";
 import { Empty, Section } from "@/components/ui";
 import { Avatar, UserLink } from "@/components/user";
-import { companyHref, formatDay, plural, STATUS, STATUSES, year } from "@/lib/shared";
+import { companyHref, formatDay, formatHours, plural, STATUS, STATUSES, year } from "@/lib/shared";
+import { getProgress } from "@/server/achievements";
 import { getViewer } from "@/server/auth";
 import { getGame, getWikiSummary, toCard } from "@/server/games";
 import { getFriendIds, getFriendsOnGame, getGameStats, getLists, getReviews } from "@/server/queries";
-import { getArtHue } from "@/server/theme";
+import { getAchievements } from "@/server/steam";
 
 export async function generateMetadata({ params }: PageProps<"/jogo/[slug]">): Promise<Metadata> {
   const game = await getGame((await params).slug);
@@ -55,9 +57,23 @@ async function WikiSummary(props: { gameId: number; externalId: number }) {
   return summary && <p className="prose-text mt-5">{summary}</p>;
 }
 
-async function Colors({ url }: { url: string }) {
-  const hue = await getArtHue(url);
-  return hue === null ? null : <GameColors hue={hue} />;
+/** As conquistas logo na página: as próximas de quem acompanha pela Steam, ou as primeiras que todo mundo pega. */
+async function Achievements({ gameId, slug }: { gameId: number; slug: string }) {
+  const [all, viewer] = await Promise.all([getAchievements(gameId), getViewer()]);
+  if (!all.length) return null;
+  const progress = viewer && (await getProgress(viewer.id, gameId));
+  const missing = progress ? all.filter((a) => !progress.unlocks.has(a.key)) : [];
+  const shown = (missing.length ? missing : [...all]).sort((a, b) => b.percent - a.percent || a.position - b.position).slice(0, 5);
+  const href = `/jogo/${slug}/conquistas`;
+  return (
+    <Section title={missing.length ? "Suas próximas conquistas" : "Conquistas"} href={href} more={`Ver todas as ${all.length}`}>
+      {progress && <div className="mb-4"><Progress done={progress.unlocks.size} total={all.length} label={`Você tem ${progress.unlocks.size} de ${all.length}`} /></div>}
+      <AchievementList>
+        {shown.map((a) => <AchievementRow key={a.key} achievement={a} unlockedAt={progress?.unlocks.get(a.key)} track={!!progress} />)}
+      </AchievementList>
+      {all.length > shown.length && <p className="mt-4 text-center"><Link href={href} className="btn">Ver todas as {all.length} conquistas</Link></p>}
+    </Section>
+  );
 }
 
 /** O que depende de quem está vendo: chega depois, sem segurar o resto da página. */
@@ -83,7 +99,7 @@ async function Community({ gameId }: { gameId: number }) {
                 <UserLink user={f.user} className="shrink-0"><Avatar user={f.user} size={36} /></UserLink>
                 <div className="leading-tight">
                   <UserLink user={f.user} /> <Stars rating={f.rating} />
-                  <div><StatusLabel status={f.status} /></div>
+                  <div>{f.status ? <StatusLabel status={f.status} /> : !!f.hours && <span className="text-sm">{formatHours(f.hours)}</span>}</div>
                 </div>
               </li>
             ))}
@@ -116,90 +132,92 @@ export default async function GamePage({ params }: PageProps<"/jogo/[slug]">) {
   if (!game) notFound();
   const stats = await getGameStats(game.id);
   const card = toCard(game);
-  const art = game.backdropUrl ?? game.coverUrl;
 
   return (
     <>
-      <GameBackground backdrop={game.backdropUrl} cover={game.coverUrl} />
-      {art && <Suspense fallback={null}><Colors url={art} /></Suspense>}
-      <div className={`mx-auto w-full max-w-[1046px] bg-bg/90 px-4 py-6 sm:rounded-lg sm:px-8 sm:py-8 ${game.backdropUrl ? "mt-28 sm:mt-52" : "sm:mt-8"}`}>
-        <div className="grid gap-x-9 gap-y-6 md:grid-cols-[210px_minmax(0,1fr)_230px]">
-          <div className="hidden md:block">
-            <div className="sticky top-6">
-              <Cover game={card} eager sizes="210px" />
-              <ul className="mt-3 space-y-1 text-sm">
-                {STATUSES.filter((s) => stats.byStatus[s] > 0).map((s) => (
-                  <li key={s} className="flex items-center gap-2">
-                    <span className="size-2 rounded-full" style={{ background: STATUS[s].color }} />
-                    {STATUS[s].label}
-                    <span className="ml-auto text-ink tabular-nums">{stats.byStatus[s].toLocaleString("pt-BR")}</span>
-                  </li>
-                ))}
-              </ul>
-              {(stats.likes > 0 || stats.lists > 0) && (
-                <p className="mt-2 text-sm text-mute">
-                  {plural(stats.likes, "curtida", "curtidas")} · em {plural(stats.lists, "lista", "listas")}
-                </p>
-              )}
-            </div>
-          </div>
-
-          <div>
-            <div className="flex gap-4">
-              <div className="w-24 shrink-0 md:hidden"><Cover game={card} eager /></div>
-              <div className="min-w-0">
-                <h1 className="font-serif text-3xl leading-tight font-bold text-balance break-words text-ink sm:text-4xl">{game.name}</h1>
-                <p className="mt-1.5 text-[15px]">
-                  {year(game.releaseDate) && <span className="mr-2">{year(game.releaseDate)}</span>}
-                  {game.developers.length > 0 && <>por <CompanyLinks names={game.developers.slice(0, 3)} /></>}
-                </p>
-              </div>
-            </div>
-            {game.summary ? (
-              <p className="prose-text mt-5">{game.summary}</p>
-            ) : (
-              game.source === "wikidata" && <Suspense fallback={<div className="mt-5 h-24 animate-pulse rounded bg-raised motion-reduce:animate-none" />}><WikiSummary gameId={game.id} externalId={game.externalId} /></Suspense>
-            )}
-            <dl className="mt-5 border-t border-line pt-3 text-[15px]">
-              {game.genres.length > 0 && <Fact label="Gêneros">{game.genres.join(", ")}</Fact>}
-              {game.platforms.length > 0 && <Fact label="Plataformas">{game.platforms.join(", ")}</Fact>}
-              {game.publishers.length > 0 && <Fact label="Publicação"><CompanyLinks names={game.publishers.slice(0, 4)} /></Fact>}
-              {game.releaseDate && <Fact label="Lançamento">{releaseLabel({ source: game.source, releaseDate: game.releaseDate })}</Fact>}
-              {game.externalScore !== null && (
-                <Fact label={game.source === "igdb" ? "Nota no IGDB" : "Na Steam"}>
-                  {game.source === "igdb" ? `${game.externalScore} de 100` : `${game.externalScore}% de análises positivas`}
-                </Fact>
-              )}
-            </dl>
-          </div>
-
-          <div className="space-y-6">
-            <GamePanel game={card} />
-            <div>
-              <h2 className="mb-3 border-b border-line pb-1.5 text-[15px] font-semibold text-ink">Notas</h2>
-              <Histogram {...stats.ratings} />
-            </div>
-          </div>
-        </div>
-
-        {game.screenshots.length > 0 && (
-          <Section title="Imagens">
-            <ul className="flex snap-x gap-2.5 overflow-x-auto pb-2">
-              {game.screenshots.map((src, i) => (
-                <li key={src} className="w-72 shrink-0 snap-start">
-                  <a href={src} target="_blank" rel="noreferrer">
-                    <Image src={src} alt={`Imagem ${i + 1} de ${game.name}`} width={288} height={162} className="aspect-video w-full rounded-[4px] object-cover" />
-                  </a>
+      <div className="grid gap-x-9 gap-y-6 md:grid-cols-[210px_minmax(0,1fr)_230px]">
+        <div className="hidden md:block">
+          <div className="sticky top-6">
+            <Cover game={card} eager sizes="210px" />
+            <ul className="mt-3 space-y-1 text-sm">
+              {STATUSES.filter((s) => stats.byStatus[s] > 0).map((s) => (
+                <li key={s} className="flex items-center gap-2">
+                  <span className="size-2 rounded-full" style={{ background: STATUS[s].color }} />
+                  {STATUS[s].label}
+                  <span className="ml-auto text-ink tabular-nums">{stats.byStatus[s].toLocaleString("pt-BR")}</span>
                 </li>
               ))}
             </ul>
-          </Section>
-        )}
+            {(stats.likes > 0 || stats.lists > 0) && (
+              <p className="mt-2 text-sm text-mute">
+                {plural(stats.likes, "curtida", "curtidas")} · em {plural(stats.lists, "lista", "listas")}
+              </p>
+            )}
+          </div>
+        </div>
 
-        <Suspense fallback={<div role="status" aria-label="Carregando" className="mt-10 h-40 animate-pulse rounded-md bg-raised motion-reduce:animate-none" />}>
-          <Community gameId={game.id} />
-        </Suspense>
+        <div>
+          <div className="flex gap-4">
+            <div className="w-24 shrink-0 md:hidden"><Cover game={card} eager /></div>
+            <div className="min-w-0">
+              <h1 className="font-serif text-3xl leading-tight font-bold text-balance break-words text-ink sm:text-4xl">{game.name}</h1>
+              <p className="mt-1.5 text-[15px]">
+                {year(game.releaseDate) && <span className="mr-2">{year(game.releaseDate)}</span>}
+                {game.developers.length > 0 && <>por <CompanyLinks names={game.developers.slice(0, 3)} /></>}
+              </p>
+            </div>
+          </div>
+          <div className="mt-4"><Suspense fallback={<div className="h-13" />}><GameNumbers gameId={game.id} steamAppId={game.steamAppId} /></Suspense></div>
+          {game.summary ? (
+            <p className="prose-text mt-5">{game.summary}</p>
+          ) : (
+            game.source === "wikidata" && <Suspense fallback={<div className="mt-5 h-24 animate-pulse rounded bg-raised motion-reduce:animate-none" />}><WikiSummary gameId={game.id} externalId={game.externalId} /></Suspense>
+          )}
+          <dl className="mt-5 border-t border-line pt-3 text-[15px]">
+            {game.genres.length > 0 && <Fact label="Gêneros">{game.genres.join(", ")}</Fact>}
+            {game.platforms.length > 0 && <Fact label="Plataformas">{game.platforms.join(", ")}</Fact>}
+            {game.publishers.length > 0 && <Fact label="Publicação"><CompanyLinks names={game.publishers.slice(0, 4)} /></Fact>}
+            {game.releaseDate && <Fact label="Lançamento">{releaseLabel({ source: game.source, releaseDate: game.releaseDate })}</Fact>}
+            {game.externalScore !== null && (
+              <Fact label={game.source === "igdb" ? "Nota no IGDB" : "Na Steam"}>
+                {game.source === "igdb" ? `${game.externalScore} de 100` : `${game.externalScore}% de análises positivas`}
+              </Fact>
+            )}
+          </dl>
+        </div>
+
+        <div className="space-y-6">
+          <GamePanel game={card} />
+          <div>
+            <h2 className="mb-3 border-b border-line pb-1.5 text-[15px] font-semibold text-ink">Notas</h2>
+            <Histogram {...stats.ratings} />
+          </div>
+        </div>
       </div>
+
+      {game.screenshots.length > 0 && (
+        <Section title="Imagens">
+          <ul className="flex snap-x gap-2.5 overflow-x-auto pb-2">
+            {game.screenshots.map((src, i) => (
+              <li key={src} className="w-72 shrink-0 snap-start">
+                <a href={src} target="_blank" rel="noreferrer">
+                  <Image src={src} alt={`Imagem ${i + 1} de ${game.name}`} width={288} height={162} className="aspect-video w-full rounded-[4px] object-cover" />
+                </a>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+
+      {game.steamAppId && (
+        <Suspense fallback={<div role="status" aria-label="Carregando" className="mt-10 h-64 animate-pulse rounded-md bg-raised motion-reduce:animate-none" />}>
+          <Achievements gameId={game.id} slug={game.slug} />
+        </Suspense>
+      )}
+
+      <Suspense fallback={<div role="status" aria-label="Carregando" className="mt-10 h-40 animate-pulse rounded-md bg-raised motion-reduce:animate-none" />}>
+        <Community gameId={game.id} />
+      </Suspense>
     </>
   );
 }

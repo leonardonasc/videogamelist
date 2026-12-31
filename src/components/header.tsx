@@ -31,7 +31,7 @@ export function Header({ viewer }: { viewer: Viewer | null }) {
           <Wordmark />
           <NavLinks viewer={viewer} />
           <div className="ml-auto flex items-center gap-1">
-            <SearchBox />
+            <SearchBox viewer={viewer} />
             <ThemeToggle />
             {viewer ? (
               <>

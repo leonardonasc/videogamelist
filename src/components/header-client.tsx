@@ -1,14 +1,12 @@
 "use client";
 
-import { Bell as BellIcon, CircleUserRound, Gamepad2, House, List, Moon, Search, Sun, Users } from "lucide-react";
+import { Bell as BellIcon, CalendarDays, ChartColumn, CircleUserRound, Gamepad2, House, Library, List, ListPlus, Moon, Search, Settings, Sun, Trophy, Users } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { authClient } from "@/lib/auth-client";
-import { companyHref, type GameCard } from "@/lib/shared";
 import type { Viewer } from "@/server/auth";
-import { Dialog } from "./dialog";
-import { GamePicker } from "./game-picker";
+import { CommandPalette, type Shortcut } from "./command-palette";
 import { MenuButton, type MenuEntry } from "./menu";
 import { useApp } from "./providers";
 import { Avatar } from "./user";
@@ -21,18 +19,19 @@ function subscribeTheme(onChange: () => void) {
   return () => observer.disconnect();
 }
 
+function toggleTheme() {
+  const next = document.documentElement.dataset.theme === "light" ? "dark" : "light";
+  document.documentElement.dataset.theme = next;
+  try {
+    localStorage.theme = next;
+  } catch {}
+}
+
 export function ThemeToggle() {
   const light = useSyncExternalStore(subscribeTheme, () => document.documentElement.dataset.theme === "light", () => false);
-  const toggle = () => {
-    const next = light ? "dark" : "light";
-    document.documentElement.dataset.theme = next;
-    try {
-      localStorage.theme = next;
-    } catch {}
-  };
   const Icon = light ? Moon : Sun;
   return (
-    <button type="button" onClick={toggle} aria-label={light ? "Usar tema escuro" : "Usar tema claro"} className={iconButton}>
+    <button type="button" onClick={toggleTheme} aria-label={light ? "Usar tema escuro" : "Usar tema claro"} className={iconButton}>
       <Icon className="size-5" />
     </button>
   );
@@ -52,14 +51,22 @@ export function Bell() {
   );
 }
 
-export function SearchBox() {
+const noChange = () => () => {};
+
+export function SearchBox({ viewer }: { viewer: Viewer | null }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const mac = useSyncExternalStore(noChange, () => /Mac|iPhone|iPad/.test(navigator.userAgent), () => false);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const typing = e.target instanceof HTMLElement && e.target.closest("input, textarea, select, [contenteditable], [role=dialog]");
-      if (e.key === "/" && !typing && !e.ctrlKey && !e.metaKey) {
+      const target = e.target instanceof Element ? e.target : null;
+      if (e.key.toLowerCase() === "k" && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey) {
+        e.preventDefault();
+        // Por cima de outra janela (uma review sendo escrita) a busca não abre.
+        if (document.querySelector("[role=dialog]:not([data-palette]), [role=alertdialog]")) return;
+        setOpen((o) => !o);
+      } else if (e.key === "/" && !e.ctrlKey && !e.metaKey && !target?.closest("input, textarea, select, [contenteditable], [role=dialog]")) {
         e.preventDefault();
         setOpen(true);
       }
@@ -68,30 +75,34 @@ export function SearchBox() {
     return () => document.removeEventListener("keydown", onKey);
   }, []);
 
-  const go = (path: string) => {
-    setOpen(false);
-    router.push(path);
-  };
+  const go = (path: string) => router.push(path);
+  const base = viewer && `/u/${viewer.username}`;
+  const shortcuts: Shortcut[] = [
+    { label: "Início", icon: House, run: () => go("/") },
+    ...(base
+      ? [
+          { label: "Meu perfil", icon: CircleUserRound, run: () => go(base) },
+          { label: "Meus jogos", icon: Library, run: () => go(`${base}/jogos`) },
+          { label: "Meu diário", icon: CalendarDays, run: () => go(`${base}/diario`) },
+          { label: "Minhas conquistas", icon: Trophy, run: () => go(`${base}/conquistas`) },
+          { label: "Minhas estatísticas", icon: ChartColumn, run: () => go(`${base}/estatisticas`) },
+          { label: "Criar lista", icon: ListPlus, run: () => go("/listas/nova") },
+        ]
+      : [{ label: "Entrar", icon: CircleUserRound, run: () => go("/entrar") }]),
+    ...LINKS.map(({ href, label, icon }) => ({ label, icon, run: () => go(href) })),
+    ...(base ? [{ label: "Configurações", icon: Settings, run: () => go("/configuracoes") }] : []),
+    { label: "Trocar tema", icon: Moon, run: toggleTheme },
+  ];
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} aria-label="Buscar jogos"
+      <button type="button" onClick={() => setOpen(true)} aria-label="Buscar" aria-keyshortcuts="Control+K Meta+K /"
         className={`${iconButton} lg:flex lg:w-60 lg:items-center lg:gap-2 lg:border lg:border-line lg:bg-bg lg:px-3 lg:py-1.5 lg:text-mute`}
       >
         <Search className="size-5 lg:size-4" />
-        <span className="hidden flex-1 text-left text-sm lg:inline">Buscar jogos</span>
-        <kbd className="hidden rounded border border-line px-1.5 font-sans text-xs lg:inline">/</kbd>
+        <span className="hidden flex-1 text-left text-sm lg:inline">Buscar</span>
+        <kbd className="hidden rounded border border-line px-1.5 font-sans text-xs lg:inline">{mac ? "⌘ K" : "Ctrl K"}</kbd>
       </button>
-      {open && (
-        <Dialog title="Buscar jogos" onClose={() => setOpen(false)}>
-          <GamePicker
-            autoFocus
-            actions
-            onPickCompany={(name) => go(companyHref(name))}
-            onPick={(game: GameCard) => go(`/jogo/${game.slug}`)}
-            onSubmit={(query) => go(`/jogos?q=${encodeURIComponent(query)}`)}
-          />
-        </Dialog>
-      )}
+      {open && <CommandPalette shortcuts={shortcuts} go={go} onClose={() => setOpen(false)} />}
     </>
   );
 }
@@ -109,6 +120,7 @@ function useAccountMenu(viewer: Viewer): MenuEntry[] {
     { label: "Listas", onSelect: go(`${base}/listas`) },
     { label: "Curtidas", onSelect: go(`${base}/curtidas`) },
     { label: "Amigos", onSelect: go(`${base}/amigos`) },
+    { label: "Conquistas", onSelect: go(`${base}/conquistas`) },
     { label: "Estatísticas", onSelect: go(`${base}/estatisticas`) },
     "separator",
     { label: "Configurações", onSelect: go("/configuracoes") },

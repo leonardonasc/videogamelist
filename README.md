@@ -31,6 +31,17 @@ A Wikipédia aceita ~10 chamadas por minuto de quem não se identifica; preencha
 As chaves do IGDB são grátis: crie um app em <https://dev.twitch.tv/console/apps>.
 Escolha a fonte antes de ter dados reais: o mesmo jogo vindo do IGDB e do catálogo sem chave vira dois registros.
 
+### Steam
+
+As páginas dos jogos mostram as conquistas da Steam sem configurar nada. Para cada pessoa poder ligar a própria conta em Configurações, preencha `STEAM_API_KEY` com a chave grátis de <https://steamcommunity.com/dev/apikey>. Em produção, `BETTER_AUTH_URL` precisa ser o endereço público, porque é para lá que a Steam devolve o login.
+
+- Entram os jogos com tempo de jogo, com as horas e as conquistas. O perfil da Steam precisa ter “Detalhes dos jogos” público.
+- Horas digitadas à mão não são trocadas, e um jogo tirado da conta não volta (dá para trazer de volta em Gerenciar jogos).
+- Jogos privados na Steam: a API não diz quais são. O site esconde os que ela deixa de listar e os que negam as conquistas quando o resto do perfil é público. O que escapar pode ser removido à mão. A biblioteca de quem criou a chave aparentemente vem inteira, mesmo com o perfil privado.
+- A leitura se repete sozinha depois de 6 horas, enquanto a pessoa usa o site, e só confere as conquistas do que foi jogado desde a última vez.
+
+O banner do perfil guarda só qual imagem de qual jogo usar; nenhum arquivo vai para o banco.
+
 ## Comandos
 
 | Comando | Função |
@@ -45,6 +56,7 @@ Escolha a fonte antes de ter dados reais: o mesmo jogo vindo do IGDB e do catál
 
 - `src/db`: schema e conexão (Drizzle)
 - `src/server/providers.ts`: IGDB e o catálogo sem chave atrás da mesma interface; `wikidata.ts` faz a parte dos consoles
+- `src/server/steam.ts`: login, conquistas e sincronização com a Steam; `achievements.ts` faz as leituras
 - `src/server/theme.ts`: cor da página de cada jogo, tirada da arte
 - `src/server/games.ts`: catálogo e cache
 - `src/server/queries.ts`: leituras

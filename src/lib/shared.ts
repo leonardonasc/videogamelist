@@ -12,6 +12,20 @@ export const STATUS: Record<StatusKey, { label: string; verb: string; color: str
 
 export const MAX_FAVORITES = 4;
 
+/** Raridade pela porcentagem de jogadores da Steam que tem a conquista, da mais comum para a mais rara. */
+export const RARITIES = [
+  { key: "comum", label: "Comum", plural: "Comuns", from: 50, color: "var(--c-bar)" },
+  { key: "incomum", label: "Incomum", plural: "Incomuns", from: 25, color: "var(--c-green)" },
+  { key: "rara", label: "Rara", plural: "Raras", from: 10, color: "var(--c-blue)" },
+  { key: "epica", label: "Épica", plural: "Épicas", from: 5, color: "var(--c-orange)" },
+  { key: "lendaria", label: "Lendária", plural: "Lendárias", from: 0, color: "var(--c-pink)" },
+] as const;
+export type RarityKey = (typeof RARITIES)[number]["key"];
+export const rarityOf = (percent: number) => RARITIES.find((r) => percent >= r.from) ?? RARITIES[RARITIES.length - 1];
+
+export const formatPercent = (n: number) => `${n.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
+export const formatHours = (n: number) => `${n.toLocaleString("pt-BR", { maximumFractionDigits: n < 100 ? 1 : 0 })} h`;
+
 /** Dados mínimos de um jogo para desenhar o pôster e abrir os menus. */
 export type GameCard = {
   id: number;

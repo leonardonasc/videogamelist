@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, avg, count, desc, eq, gte, ilike, inArray, isNotNull, isNull, lt, ne, or, type SQL, sql, sum } from "drizzle-orm";
+import { and, asc, avg, count, desc, eq, gt, gte, ilike, inArray, isNotNull, isNull, lt, ne, or, type SQL, sql, sum } from "drizzle-orm";
 import { alias, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { cacheLife, cacheTag } from "next/cache";
 import { db } from "@/db";
@@ -18,13 +18,15 @@ import {
   user,
 } from "@/db/schema";
 import type { GameCard, StatusKey, UserCard } from "@/lib/shared";
+import { getSteamAccount } from "./achievements";
 import { gameCard } from "./games";
+import { steamEnabled } from "./steam";
 
 const userCard = { id: user.id, name: user.name, username: user.username, image: user.image };
-/** Um jogo está na coleção se tem status ou nota; só curtir não basta. */
-const inLibrary = or(isNotNull(entries.status), isNotNull(entries.rating))!;
-/** Já jogado: tem nota, ou um status que não seja "pensando em jogar". */
-const played = or(isNotNull(entries.rating), ne(entries.status, "backlog"))!;
+/** Um jogo está na coleção se tem status, nota ou horas (o que vem da Steam); só curtir não basta. */
+const inLibrary = or(isNotNull(entries.status), isNotNull(entries.rating), gt(entries.hours, 0))!;
+/** Já jogado: tem nota ou horas, ou um status que não seja "pensando em jogar". */
+const played = or(isNotNull(entries.rating), ne(entries.status, "backlog"), gt(entries.hours, 0))!;
 const escapeLike = (s: string) => s.replace(/[\\%_]/g, "\\$&");
 
 /* ---------- pessoas ---------- */
@@ -34,12 +36,54 @@ export async function getUser(username: string) {
   cacheLife("minutes");
   cacheTag(`user:${username.toLowerCase()}`);
   const [found] = await db
-    .select({ ...userCard, bio: user.bio, location: user.location, website: user.website, createdAt: user.createdAt })
+    .select({
+      ...userCard,
+      bio: user.bio,
+      location: user.location,
+      website: user.website,
+      createdAt: user.createdAt,
+      bannerUrl: user.bannerUrl,
+      bannerPosition: user.bannerPosition,
+      bannerGame: { ...gameCard, backdropUrl: games.backdropUrl, screenshots: games.screenshots },
+    })
     .from(user)
+    .leftJoin(games, eq(games.id, user.bannerGameId))
     .where(eq(user.username, username.toLowerCase()));
-  if (!found) cacheLife("seconds");
-  return found ?? null;
+  if (!found) {
+    cacheLife("seconds");
+    return null;
+  }
+  const { bannerUrl, bannerPosition, bannerGame, ...profile } = found;
+  const images = bannerGame ? bannerImages(bannerGame) : [];
+  // As imagens de um jogo mudam de endereço de vez em quando; aí vale a arte principal.
+  const url = images.find((i) => i === bannerUrl) ?? images[0];
+  return { ...profile, banner: bannerGame && url ? { gameId: bannerGame.id, gameName: bannerGame.name, url, position: bannerPosition } : null };
 }
+
+/** Imagens de um jogo que servem de banner, com a arte principal na frente. */
+export const bannerImages = (game: { backdropUrl: string | null; screenshots: string[] }) => [
+  ...new Set([...(game.backdropUrl ? [game.backdropUrl] : []), ...game.screenshots]),
+];
+
+/** Jogos da conta que têm imagem para virar banner. */
+export async function getBannerGames(userId: string, query: string, limit = 24) {
+  const rows = await db
+    .select({ id: games.id, name: games.name, backdropUrl: games.backdropUrl, screenshots: games.screenshots })
+    .from(entries)
+    .innerJoin(games, eq(games.id, entries.gameId))
+    .leftJoin(favorites, and(eq(favorites.userId, entries.userId), eq(favorites.gameId, entries.gameId)))
+    .where(
+      and(
+        eq(entries.userId, userId),
+        or(isNotNull(games.backdropUrl), sql`cardinality(${games.screenshots}) > 0`),
+        query ? ilike(games.name, `%${escapeLike(query)}%`) : undefined,
+      ),
+    )
+    .orderBy(sql`${favorites.position} asc nulls last`, desc(entries.updatedAt), asc(games.id))
+    .limit(limit);
+  return rows.map((g) => ({ id: g.id, name: g.name, images: bannerImages(g) }));
+}
+export type BannerGame = Awaited<ReturnType<typeof getBannerGames>>[number];
 
 export async function getFriendIds(userId: string): Promise<string[]> {
   "use cache";
@@ -280,7 +324,7 @@ export async function getFriendsLatest(friendIds: string[], limit = 6) {
 export async function getFriendsOnGame(friendIds: string[], gameId: number) {
   if (!friendIds.length) return [];
   return db
-    .select({ user: userCard, status: entries.status, rating: entries.rating })
+    .select({ user: userCard, status: entries.status, rating: entries.rating, hours: entries.hours })
     .from(entries)
     .innerJoin(user, eq(user.id, entries.userId))
     .where(and(eq(entries.gameId, gameId), inArray(entries.userId, friendIds), inLibrary))
@@ -451,15 +495,16 @@ export async function getFavorites(userId: string) {
 
 /** Estado compacto da conta de quem está logado, consumido pelos menus de contexto. */
 export async function getMyLibrary(userId: string) {
-  const [entryRows, favoriteRows, listRows, unread, friends] = await Promise.all([
+  const [entryRows, favoriteRows, listRows, unread, friends, steam] = await Promise.all([
     db
-      .select({ gameId: entries.gameId, status: entries.status, rating: entries.rating, liked: entries.liked, platform: entries.platform })
+      .select({ gameId: entries.gameId, status: entries.status, rating: entries.rating, liked: entries.liked, platform: entries.platform, hours: entries.hours })
       .from(entries)
       .where(eq(entries.userId, userId)),
     db.select({ gameId: favorites.gameId }).from(favorites).where(eq(favorites.userId, userId)).orderBy(asc(favorites.position)),
     db.select({ id: lists.id, title: lists.title }).from(lists).where(eq(lists.userId, userId)).orderBy(desc(lists.updatedAt)),
     getUnreadCount(userId),
     getFriendIds(userId),
+    steamEnabled ? getSteamAccount(userId) : null,
   ]);
   return {
     entries: Object.fromEntries(entryRows.map(({ gameId, ...e }) => [gameId, e])),
@@ -467,6 +512,8 @@ export async function getMyLibrary(userId: string) {
     lists: listRows,
     unread,
     friends,
+    /** Hora de ler a Steam de novo. */
+    steamStale: !!steam && (!steam.syncedAt || Date.now() - steam.syncedAt.getTime() > 6 * 60 * 60 * 1000),
   };
 }
 export type MyLibrary = Awaited<ReturnType<typeof getMyLibrary>>;

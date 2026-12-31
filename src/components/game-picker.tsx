@@ -1,16 +1,17 @@
 "use client";
 
-import { Building2, Check, Plus } from "lucide-react";
+import { Check, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
-import { distance, type GameCard, STATUS, year } from "@/lib/shared";
+import { distance, type GameCard, STATUS, type UserCard, year } from "@/lib/shared";
 import { Cover } from "./cover";
 import { ContextArea, MenuButton } from "./menu";
+import { PlatformIcons } from "./platform-icon";
 import { useGameMenu, useStatusItems } from "./poster";
 import { useApp } from "./providers";
 
-type Found = { games: GameCard[]; companies: string[]; done: boolean; error: boolean };
-const NOTHING: Found = { games: [], companies: [], done: false, error: false };
-// Vale enquanto a aba estiver aberta: apagar uma letra não refaz a busca.
+type Found = { games: GameCard[]; companies: string[]; people: UserCard[]; done: boolean; error: boolean };
+const NOTHING: Found = { games: [], companies: [], people: [], done: false, error: false };
+// Vale enquanto a aba estiver aberta: apagar uma letra não refaz a busca. A chave inclui o tipo de busca.
 const remembered = new Map<string, Found>();
 
 async function ask<T>(term: string, part: string, signal: AbortSignal): Promise<T> {
@@ -19,12 +20,13 @@ async function ask<T>(term: string, part: string, signal: AbortSignal): Promise<
   return res.json();
 }
 
-/** Consulta o banco, o catálogo e as empresas ao mesmo tempo, mostrando cada parte quando chega. */
-function useSearch(term: string, withCompanies: boolean): Found & { stale: boolean } {
+/** Consulta tudo ao mesmo tempo, mostrando cada parte quando chega. Com `everything`, também empresas e pessoas. */
+export function useSearch(term: string, everything = false): Found & { stale: boolean } {
+  const memory = `${everything ? "tudo" : "jogos"}:${term}`;
   const [state, setState] = useState<{ term: string; found: Found }>({ term: "", found: NOTHING });
 
   useEffect(() => {
-    if (term.length < 2 || remembered.has(term)) return;
+    if (term.length < 2 || remembered.has(memory)) return;
     const abort = new AbortController();
     const timer = setTimeout(async () => {
       let found = NOTHING;
@@ -50,20 +52,23 @@ function useSearch(term: string, withCompanies: boolean): Found & { stale: boole
           update({ ...add(games), error, done: true });
         })
         .catch(() => update({ error: true, done: true }));
-      const companies = withCompanies
-        ? ask<{ companies: string[] }>(term, "empresas", abort.signal).then(update).catch(() => {})
-        : undefined;
-      await Promise.all([catalog, companies]);
-      if (!abort.signal.aborted && !found.error) remembered.set(term, found);
+      const others = everything
+        ? [
+            ask<{ companies: string[] }>(term, "empresas", abort.signal).then(update).catch(() => {}),
+            ask<{ people: UserCard[] }>(term, "pessoas", abort.signal).then(update).catch(() => {}),
+          ]
+        : [];
+      await Promise.all([catalog, ...others]);
+      if (!abort.signal.aborted && !found.error) remembered.set(memory, found);
     }, 150);
     return () => {
       clearTimeout(timer);
       abort.abort();
     };
-  }, [term, withCompanies]);
+  }, [term, everything, memory]);
 
   if (term.length < 2) return { ...NOTHING, done: true, stale: false };
-  const ready = remembered.get(term);
+  const ready = remembered.get(memory);
   if (ready) return { ...ready, stale: false };
   if (state.term === term) return { ...state.found, stale: false };
   // Continuando a mesma palavra, os resultados anteriores ficam na tela até os novos chegarem.
@@ -80,7 +85,7 @@ function Row({ game, id, active, onPick, onActive, children, ...rest }: RowProps
         <span className="w-8 shrink-0"><Cover game={game} sizes="32px" /></span>
         <span className="min-w-0">
           <span className="block truncate text-ink">{game.name} <span className="text-sm text-mute">{year(game.releaseDate)}</span></span>
-          {game.platforms.length > 0 && <span className="block truncate text-xs text-mute">{game.platforms.join(", ")}</span>}
+          {game.platforms.length > 0 && <PlatformIcons names={game.platforms} />}
         </span>
       </div>
       {children}
@@ -89,7 +94,7 @@ function Row({ game, id, active, onPick, onActive, children, ...rest }: RowProps
 }
 
 /** Resultado com menu no botão direito e botão para colocar o jogo na conta sem sair da busca. */
-function ActionRow(props: RowProps) {
+export function ActionRow(props: RowProps) {
   const { game } = props;
   const app = useApp();
   const menu = useGameMenu(game);
@@ -113,28 +118,17 @@ function ActionRow(props: RowProps) {
 /** Campo de busca com resultados navegáveis por teclado. */
 export function GamePicker({
   onPick,
-  onSubmit,
-  onPickCompany,
-  actions,
-  autoFocus,
   placeholder = "Nome do jogo",
 }: {
   onPick: (game: GameCard) => void;
-  onSubmit?: (query: string) => void;
-  /** Se presente, a busca também encontra empresas. */
-  onPickCompany?: (name: string) => void;
-  /** Mostra o botão de adicionar e o menu de contexto em cada resultado. */
-  actions?: boolean;
-  autoFocus?: boolean;
   placeholder?: string;
 }) {
   const [query, setQuery] = useState("");
   // Pelo id, para a seleção não pular quando chegam mais resultados.
   const [activeId, setActiveId] = useState<number | null>(null);
   const term = query.trim().toLowerCase();
-  const { games, companies, done, error, stale } = useSearch(term, !!onPickCompany);
+  const { games, done, error, stale } = useSearch(term);
   const active = games.findIndex((g) => g.id === activeId);
-  const Result = actions ? ActionRow : Row;
 
   function pick(game: GameCard) {
     onPick(game);
@@ -152,7 +146,6 @@ export function GamePicker({
         aria-activedescendant={active >= 0 ? `picker-${active}` : undefined}
         aria-label="Buscar jogo"
         autoComplete="off"
-        autoFocus={autoFocus}
         placeholder={placeholder}
         className="field"
         value={query}
@@ -168,25 +161,13 @@ export function GamePicker({
           } else if (e.key === "Enter") {
             e.preventDefault();
             if (games[active]) pick(games[active]);
-            else if (onSubmit && term) onSubmit(query.trim());
             else if (!stale && games[0]) pick(games[0]);
           }
         }}
       />
-      {companies.length > 0 && onPickCompany && (
-        <div className="mt-2 flex flex-wrap items-center gap-1.5 px-2 text-sm">
-          <Building2 aria-hidden className="size-4 text-mute" />
-          <span className="text-mute">Empresas:</span>
-          {companies.map((name) => (
-            <button key={name} type="button" onClick={() => onPickCompany(name)} className="rounded-[3px] bg-raised px-2 py-0.5 text-ink hover:brightness-110">
-              {name}
-            </button>
-          ))}
-        </div>
-      )}
       <ul id="picker-results" role="listbox" aria-label="Resultados" className={`mt-1 ${stale ? "opacity-60" : ""}`}>
         {games.map((game, i) => (
-          <Result key={game.id} game={game} id={`picker-${i}`} active={i === active} onPick={() => pick(game)} onActive={() => setActiveId(game.id)} />
+          <Row key={game.id} game={game} id={`picker-${i}`} active={i === active} onPick={() => pick(game)} onActive={() => setActiveId(game.id)} />
         ))}
       </ul>
       <p role="status" className="min-h-6 px-2 pt-1 text-sm text-mute">
@@ -196,9 +177,7 @@ export function GamePicker({
             ? "A busca de jogos não respondeu por completo. Tente de novo em instantes."
             : term.length >= 2 && !games.length
               ? `Nenhum jogo encontrado para “${query.trim()}”.`
-              : onSubmit && games.length > 0
-                ? "Enter mostra todos os resultados."
-                : ""}
+              : ""}
       </p>
     </div>
   );

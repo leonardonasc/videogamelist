@@ -52,6 +52,32 @@ export function Backdrop({ url, dim }: { url: string | null; dim?: boolean }) {
   );
 }
 
+/** Banner escolhido pela pessoa, atrás do cabeçalho do perfil. */
+export function ProfileBanner({ url, position }: { url: string; position: number }) {
+  return (
+    <div
+      aria-hidden
+      className="absolute inset-x-0 top-0 mx-auto h-60 max-w-[1200px] sm:h-80"
+      style={{
+        maskImage:
+          "linear-gradient(to bottom, #000 45%, transparent), linear-gradient(to right, transparent, #000 max(0px, (100% - 1100px) / 2 + 4%), #000 calc(100% - max(0px, (100% - 1100px) / 2 + 4%)), transparent)",
+        maskComposite: "intersect",
+      }}
+    >
+      <Image
+        src={url}
+        alt=""
+        fill
+        preload
+        sizes="(max-width: 1200px) 100vw, 1200px"
+        unoptimized={url.startsWith("https://upload.wikimedia.org/")}
+        className="object-cover"
+        style={{ objectPosition: `50% ${position}%` }}
+      />
+    </div>
+  );
+}
+
 /** Filtros por link: funcionam sem JavaScript e ficam na URL. */
 export function Pills({ items }: { items: { href: string; label: string; active: boolean }[] }) {
   return (

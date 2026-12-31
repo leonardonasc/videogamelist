@@ -65,12 +65,7 @@ export function useGameMenu(game: GameCard): MenuEntry[] {
     {
       label: entry.status ? STATUS[entry.status].label : "Definir status",
       icon: Gamepad2,
-      items: [
-        ...statusItems,
-        ...(entry.status || entry.rating
-          ? (["separator", { label: "Remover da conta", icon: Trash2, danger: true, onSelect: () => void app.removeGame(game) }] as MenuEntry[])
-          : []),
-      ],
+      items: statusItems,
     },
     {
       label: "Nota",
@@ -116,6 +111,9 @@ export function useGameMenu(game: GameCard): MenuEntry[] {
     },
     "separator",
     ...navigation,
+    ...(entry.status || entry.rating || entry.hours
+      ? (["separator", { label: "Remover da minha conta", icon: Trash2, danger: true, onSelect: () => void app.removeGame(game) }] as MenuEntry[])
+      : []),
   ];
 }
 

@@ -22,7 +22,7 @@ const escapeLike = (s: string) => s.replace(/[\\%_]/g, "\\$&");
 const excluded = (column: string) => sql.raw(`excluded.${column}`);
 
 /** Grava os jogos que vieram da API e devolve todos na mesma ordem, já com id local. */
-async function saveGames(external: ExternalGame[]): Promise<GameCard[]> {
+export async function saveGames(external: ExternalGame[]): Promise<GameCard[]> {
   const key = (g: { source: string; externalId: number }) => `${g.source}:${g.externalId}`;
   const cards = new Map<string, GameCard>();
   const fresh = new Map<string, ExternalGame>();
@@ -53,6 +53,7 @@ async function saveGames(external: ExternalGame[]): Promise<GameCard[]> {
           publishers: excluded("publishers"),
           screenshots: excluded("screenshots"),
           externalScore: excluded("external_score"),
+          steamAppId: sql`coalesce(excluded.steam_app_id, ${games.steamAppId})`,
           fetchedAt: excluded("fetched_at"),
         },
       })

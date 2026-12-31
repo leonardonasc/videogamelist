@@ -2,15 +2,46 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { plural } from "@/lib/shared";
 import { markNotificationsRead } from "@/server/actions";
 import { useApp } from "./providers";
 
-export function ProfileTabs({ username }: { username: string }) {
+function Tabs({ label, base, tabs, className }: { label: string; base: string; tabs: [path: string, label: ReactNode][]; className: string }) {
   const pathname = usePathname();
-  const base = `/u/${username}`;
-  const tabs = [
+  return (
+    <nav aria-label={label} className={`flex overflow-x-auto ${className}`}>
+      {tabs.map(([path, text]) => {
+        const active = pathname === base + path;
+        return (
+          <Link
+            key={path}
+            href={base + path}
+            aria-current={active ? "page" : undefined}
+            className={`border-b-2 px-3 py-2.5 text-[15px] whitespace-nowrap ${active ? "border-accent text-ink" : "border-transparent hover:text-ink"}`}
+          >
+            {text}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
+
+/** `achievements`: quantas o jogo tem, ou null enquanto não se sabe. */
+export function GameTabs({ slug, achievements }: { slug: string; achievements?: number | null }) {
+  const tabs: [string, ReactNode][] = [
+    ["", "Sobre"],
+    ...(achievements === undefined
+      ? []
+      : [["/conquistas", <>Conquistas{" "}{achievements !== null && <span className="ml-0.5 text-sm text-mute tabular-nums">{achievements.toLocaleString("pt-BR")}</span>}</>] as [string, ReactNode]]),
+    ["/ranking", "Ranking"],
+  ];
+  return <Tabs label="Seções do jogo" base={`/jogo/${slug}`} tabs={tabs} className="-mt-2 mb-6 border-b border-line" />;
+}
+
+export function ProfileTabs({ username }: { username: string }) {
+  const tabs: [string, string][] = [
     ["", "Perfil"],
     ["/jogos", "Jogos"],
     ["/diario", "Diário"],
@@ -18,25 +49,10 @@ export function ProfileTabs({ username }: { username: string }) {
     ["/listas", "Listas"],
     ["/curtidas", "Curtidas"],
     ["/amigos", "Amigos"],
+    ["/conquistas", "Conquistas"],
     ["/estatisticas", "Estatísticas"],
   ];
-  return (
-    <nav aria-label="Seções do perfil" className="mt-6 flex overflow-x-auto rounded-md border border-line bg-panel px-2">
-      {tabs.map(([path, label]) => {
-        const active = pathname === base + path;
-        return (
-          <Link
-            key={path}
-            href={base + path}
-            aria-current={active ? "page" : undefined}
-            className={`border-b-2 px-3 py-2.5 text-[15px] whitespace-nowrap ${active ? "border-green text-ink" : "border-transparent hover:text-ink"}`}
-          >
-            {label}
-          </Link>
-        );
-      })}
-    </nav>
-  );
+  return <Tabs label="Seções do perfil" base={`/u/${username}`} tabs={tabs} className="mt-6 rounded-md border border-line bg-panel px-2" />;
 }
 
 /** Quanto da lista quem está logado já terminou. */

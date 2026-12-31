@@ -1,6 +1,6 @@
 "use server";
 
-import { and, count, eq, gt, inArray, isNull, max, or, sql } from "drizzle-orm";
+import { and, count, eq, gt, inArray, isNull, max, ne, or, sql } from "drizzle-orm";
 import { refresh, updateTag } from "next/cache";
 import { z } from "zod";
 import { db } from "@/db";
@@ -15,11 +15,17 @@ import {
   listItems,
   lists,
   logs,
+  games,
   notifications,
+  steamAccounts,
+  steamGames,
+  unlocks,
   user,
 } from "@/db/schema";
 import { MAX_FAVORITES, STATUSES } from "@/lib/shared";
 import { getViewer, type Viewer } from "./auth";
+import { bannerImages } from "./queries";
+import { onlyImported, toHours } from "./steam";
 
 export type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
 
@@ -114,6 +120,8 @@ export async function setEntry(input: z.input<typeof entryPatch>) {
         .values({ userId: viewer.id, gameId, ...patch })
         .onConflictDoUpdate({ target: [entries.userId, entries.gameId], set: { ...patch, updatedAt: new Date() } });
 
+      if (patch.status || patch.rating) await showAgain(tx, viewer, gameId);
+
       if (statusChanged) {
         // Trocas em sequência viram uma atividade só, sem encher o feed dos amigos.
         await tx
@@ -135,16 +143,59 @@ export async function setEntry(input: z.input<typeof entryPatch>) {
   });
 }
 
-export async function removeEntry(gameId: number) {
-  return act(id, gameId, async (gameId, viewer) => {
+const gameIds = z.array(id).min(1, "Escolha pelo menos um jogo.").max(2000, "Escolha menos jogos de cada vez.");
+
+/** Tira jogos da conta: coleção, favoritos, banner e conquistas. Reviews e diário ficam, porque têm exclusão própria. */
+export async function removeGames(input: number[]) {
+  return act(gameIds, input, async (ids, viewer) => {
     await db.transaction(async (tx) => {
-      await tx.delete(entries).where(and(eq(entries.userId, viewer.id), eq(entries.gameId, gameId)));
+      await tx.select({ id: user.id }).from(user).where(eq(user.id, viewer.id)).for("update");
+      await tx.delete(entries).where(and(eq(entries.userId, viewer.id), inArray(entries.gameId, ids)));
+      await tx.delete(favorites).where(and(eq(favorites.userId, viewer.id), inArray(favorites.gameId, ids)));
+      await tx.delete(activities).where(and(eq(activities.userId, viewer.id), inArray(activities.gameId, ids), eq(activities.type, "status")));
+      await tx.update(user).set({ bannerGameId: null, bannerUrl: null }).where(and(eq(user.id, viewer.id), inArray(user.bannerGameId, ids)));
+      await tx.delete(unlocks).where(and(eq(unlocks.userId, viewer.id), inArray(unlocks.gameId, ids)));
+      // A linha da Steam fica marcada, para a próxima sincronização não trazer o jogo de volta.
       await tx
-        .delete(activities)
-        .where(and(eq(activities.userId, viewer.id), eq(activities.gameId, gameId), eq(activities.type, "status")));
+        .update(steamGames)
+        .set({ visibility: "hidden", unlocked: 0, total: 0, checkedAt: null })
+        .where(and(eq(steamGames.userId, viewer.id), inArray(steamGames.gameId, ids)));
     });
-    touchGame(viewer, gameId);
+    for (const gameId of ids) updateTag(`game-stats:${gameId}`);
+    updateTag(`user-stats:${viewer.id}`);
+    touchProfile(viewer);
   });
+}
+
+const isHidden = inArray(steamGames.visibility, ["hidden", "private"]);
+
+/** Traz de volta jogos da Steam que estavam escondidos. As conquistas vêm na próxima sincronização. */
+export async function showGames(input: number[]) {
+  return act(gameIds, input, async (ids, viewer) => {
+    await db.transaction(async (tx) => {
+      const back = await tx
+        .update(steamGames)
+        .set({ visibility: "shown", checkedAt: null })
+        .where(and(eq(steamGames.userId, viewer.id), inArray(steamGames.gameId, ids), isHidden))
+        .returning({ gameId: steamGames.gameId, minutes: steamGames.minutes, lastPlayedAt: steamGames.lastPlayedAt });
+      if (!back.length) throw new UserError("Esses jogos já estão aparecendo.");
+      await tx
+        .insert(entries)
+        .values(back.map((g) => ({ userId: viewer.id, gameId: g.gameId, hours: toHours(g.minutes), updatedAt: g.lastPlayedAt ?? new Date(0) })))
+        .onConflictDoNothing();
+    });
+    for (const gameId of ids) updateTag(`game-stats:${gameId}`);
+    updateTag(`user-stats:${viewer.id}`);
+    updateTag("community");
+  });
+}
+
+/** Quem dá status, nota ou registra um jogo escondido quer vê-lo de novo. */
+async function showAgain(tx: Tx, viewer: Viewer, gameId: number) {
+  await tx
+    .update(steamGames)
+    .set({ visibility: "shown", checkedAt: null })
+    .where(and(eq(steamGames.userId, viewer.id), eq(steamGames.gameId, gameId), isHidden));
 }
 
 const favoriteIds = z
@@ -205,6 +256,7 @@ export async function saveLog(input: z.input<typeof logInput>): Promise<Result<{
         .insert(entries)
         .values({ userId: viewer.id, gameId, ...entry })
         .onConflictDoUpdate({ target: [entries.userId, entries.gameId], set: { ...entry, updatedAt: new Date() } });
+      await showAgain(tx, viewer, gameId);
       await tx.insert(activities).values({ userId: viewer.id, type: "log", gameId, logId: created.id });
       return created.id;
     });
@@ -463,6 +515,51 @@ export async function updateProfile(input: z.input<typeof profileInput>) {
   return act(profileInput, input, async (values, viewer) => {
     await db.update(user).set({ ...values, updatedAt: new Date() }).where(eq(user.id, viewer.id));
     touchProfile(viewer);
+  });
+}
+
+const bannerInput = z
+  .object({ gameId: id, url: z.string().max(500), position: z.number().int().min(0).max(100) })
+  .nullable();
+
+/** O banner é só uma referência à imagem de um jogo da conta: nada é enviado nem guardado aqui. */
+export async function setBanner(input: z.input<typeof bannerInput>) {
+  return act(bannerInput, input, async (banner, viewer) => {
+    if (banner) {
+      const [game] = await db
+        .select({ backdropUrl: games.backdropUrl, screenshots: games.screenshots })
+        .from(entries)
+        .innerJoin(games, eq(games.id, entries.gameId))
+        .where(and(eq(entries.userId, viewer.id), eq(entries.gameId, banner.gameId)));
+      if (!game) throw new UserError("Escolha um jogo que esteja na sua conta.");
+      if (!bannerImages(game).includes(banner.url)) throw new UserError("Essa imagem não está mais disponível. Escolha outra.");
+    }
+    await db
+      .update(user)
+      .set({
+        bannerGameId: banner?.gameId ?? null,
+        bannerUrl: banner?.url ?? null,
+        ...(banner && { bannerPosition: banner.position }),
+        updatedAt: new Date(),
+      })
+      .where(eq(user.id, viewer.id));
+    touchProfile(viewer);
+  });
+}
+
+/** Desliga a Steam e apaga o que veio dela, menos o que a pessoa completou à mão. */
+export async function unlinkSteam() {
+  return act(z.undefined(), undefined, async (_, viewer) => {
+    await db.transaction(async (tx) => {
+      await tx.delete(steamAccounts).where(eq(steamAccounts.userId, viewer.id));
+      // Jogos que só têm as horas importadas saem da coleção.
+      await tx.delete(entries).where(onlyImported(viewer.id));
+      await tx.delete(unlocks).where(eq(unlocks.userId, viewer.id));
+      // Fica só a marca do que foi escondido, para não reaparecer se a pessoa conectar de novo.
+      await tx.delete(steamGames).where(and(eq(steamGames.userId, viewer.id), ne(steamGames.visibility, "hidden")));
+    });
+    updateTag(`user-stats:${viewer.id}`);
+    updateTag("community");
   });
 }
 

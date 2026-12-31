@@ -2,17 +2,18 @@
 
 import { AlertDialog } from "radix-ui";
 import { usePathname, useRouter } from "next/navigation";
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Toaster, toast } from "sonner";
 import { MAX_FAVORITES, type GameCard, today } from "@/lib/shared";
-import { addToList, removeEntry, type Result, setEntry, setFavorites } from "@/server/actions";
+import { addToList, removeGames, type Result, setEntry, setFavorites } from "@/server/actions";
 import type { Viewer } from "@/server/auth";
 import type { MyLibrary } from "@/server/queries";
 import { EntryDialog } from "./entry-dialog";
 import { LogDialog, type LogDraft } from "./log-dialog";
+import { SteamAutoSync } from "./steam";
 
 export type MyEntry = MyLibrary["entries"][string];
-const NO_ENTRY: MyEntry = { status: null, rating: null, liked: false, platform: null };
+const NO_ENTRY: MyEntry = { status: null, rating: null, liked: false, platform: null, hours: null };
 type Confirmation = { title: string; description: string; action: string };
 
 type AppContext = {
@@ -33,10 +34,15 @@ type AppContext = {
 
 const Context = createContext<AppContext | null>(null);
 
-export function useApp() {
+const noChange = () => () => {};
+
+export function useApp(): AppContext {
   const value = useContext(Context);
+  // Partes que chegam por streaming hidratam depois da coleção carregar: na primeira pintura
+  // elas precisam mostrar o mesmo que o servidor, que não conhece a coleção.
+  const hydrated = useSyncExternalStore(noChange, () => true, () => false);
   if (!value) throw new Error("useApp precisa estar dentro de <Providers>");
-  return value;
+  return hydrated ? value : { ...value, library: null, entryOf: () => NO_ENTRY };
 }
 
 /** Mostra o resultado de uma server action e diz se deu certo. */
@@ -99,6 +105,15 @@ export function Providers({ viewer, children }: { viewer: Viewer | null; childre
     };
   }, [viewerId, setUnread]);
 
+  const ask = useCallback(
+    (c: Confirmation) =>
+      new Promise<boolean>((resolve) => {
+        answer.current = resolve;
+        setQuestion(c);
+      }),
+    [],
+  );
+
   const value = useMemo<AppContext>(() => {
     const entryOf = (gameId: number) => library?.entries[gameId] ?? NO_ENTRY;
     const mustLogin = () => {
@@ -119,13 +134,19 @@ export function Providers({ viewer, children }: { viewer: Viewer | null; childre
       },
       async removeGame(game) {
         if (mustLogin()) return;
+        const sure = await ask({
+          title: `Remover ${game.name}?`,
+          description: "Sai da sua conta com nota, horas, datas e conquistas, e a Steam não traz de volta. Reviews e registros do diário continuam.",
+          action: "Remover",
+        });
+        if (!sure) return;
         setLibrary((l) => {
           if (!l) return l;
           const entries = { ...l.entries };
           delete entries[game.id];
-          return { ...l, entries };
+          return { ...l, entries, favorites: l.favorites.filter((f) => f !== game.id) };
         });
-        if (!(await report(removeEntry(game.id), `${game.name} saiu da sua conta.`))) await reload();
+        if (!(await report(removeGames([game.id]), `${game.name} saiu da sua conta.`))) await reload();
       },
       async toggleFavorite(game) {
         if (mustLogin() || !library) return;
@@ -157,13 +178,9 @@ export function Providers({ viewer, children }: { viewer: Viewer | null; childre
       openEntry: (game) => {
         if (!mustLogin()) setEntryGame(game);
       },
-      confirm: (c) =>
-        new Promise((resolve) => {
-          answer.current = resolve;
-          setQuestion(c);
-        }),
+      confirm: ask,
     };
-  }, [viewer, library, reload, setUnread, router, pathname]);
+  }, [ask, viewer, library, reload, setUnread, router, pathname]);
 
   const close = (ok: boolean) => {
     answer.current(ok);
@@ -173,6 +190,7 @@ export function Providers({ viewer, children }: { viewer: Viewer | null; childre
   return (
     <Context.Provider value={value}>
       {children}
+      <SteamAutoSync />
       {log && library && <LogDialog game={log.game} draft={log.draft} onClose={() => setLog(null)} />}
       {entryGame && <EntryDialog game={entryGame} onClose={() => setEntryGame(null)} />}
       <AlertDialog.Root open={!!question} onOpenChange={(open) => !open && close(false)}>

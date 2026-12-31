@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { authClient } from "@/lib/auth-client";
+import { PasswordInput } from "./password-input";
 
 const MESSAGES: Record<string, string> = {
   INVALID_EMAIL_OR_PASSWORD: "E-mail ou senha incorretos.",
@@ -19,6 +20,8 @@ const MESSAGES: Record<string, string> = {
   PASSWORD_TOO_LONG: "A senha pode ter até 128 caracteres.",
   INVALID_PASSWORD: "A senha atual está incorreta.",
 };
+
+export const PASSWORD_MISMATCH = "As senhas não são iguais.";
 
 export function authMessage(error: { code?: string; status?: number }) {
   if (error.status === 429) return "Muitas tentativas. Espere um minuto e tente de novo.";
@@ -38,6 +41,10 @@ export function AuthForm({ mode, back }: { mode: "login" | "signup"; back?: stri
     const form = new FormData(e.currentTarget);
     const text = (name: string) => String(form.get(name) ?? "").trim();
     const password = String(form.get("password"));
+    if (signup && password !== form.get("confirm")) {
+      setError(PASSWORD_MISMATCH);
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -93,18 +100,22 @@ export function AuthForm({ mode, back }: { mode: "login" | "signup"; back?: stri
         )}
         <div>
           <label htmlFor="password" className="label">Senha</label>
-          <input
+          <PasswordInput
             id="password"
             name="password"
-            type="password"
             required
             minLength={signup ? 8 : undefined}
             maxLength={128}
             autoComplete={signup ? "new-password" : "current-password"}
-            className="field"
           />
           {signup && <p className="mt-1 text-sm text-mute">Pelo menos 8 caracteres.</p>}
         </div>
+        {signup && (
+          <div>
+            <label htmlFor="confirm" className="label">Confirmar senha</label>
+            <PasswordInput id="confirm" name="confirm" required maxLength={128} autoComplete="new-password" />
+          </div>
+        )}
         {error && <p role="alert" className="text-[15px] text-red">{error}</p>}
         <button type="submit" disabled={busy} className="btn btn-green h-10 w-full">
           {busy ? "Aguarde…" : signup ? "Criar conta" : "Entrar"}

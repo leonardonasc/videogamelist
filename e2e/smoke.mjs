@@ -45,7 +45,14 @@ async function signUp(page, username) {
   await page.goto("/cadastro");
   await page.getByLabel("E-mail").fill(`${username}@example.com`);
   await page.getByLabel("Nome de usuário").fill(username);
-  await page.getByLabel("Senha").fill(password);
+  await page.getByLabel("Senha", { exact: true }).fill(password);
+  await page.getByLabel("Confirmar senha").fill("outra-senha");
+  await page.getByRole("button", { name: "Criar conta" }).click();
+  await page.getByText("As senhas não são iguais.").waitFor();
+  await page.getByLabel("Confirmar senha").fill(password);
+  await page.getByRole("button", { name: "Mostrar senha" }).first().click();
+  assert.equal(await page.getByLabel("Senha", { exact: true }).getAttribute("type"), "text");
+  await shot(page, `00-cadastro-${username.slice(0, 3)}`);
   await page.getByRole("button", { name: "Criar conta" }).click();
   await page.getByRole("heading", { name: `Olá, ${username}` }).waitFor();
 }
@@ -124,6 +131,23 @@ await step("review pelo diálogo de registro", async () => {
   reviewUrl = new URL(ana.url()).pathname;
 });
 
+await step("jogo só com nota entra em Todos, sem status", async () => {
+  await ana.goto("/jogos?ordem=melhores");
+  const link = ana.locator("main section").last().locator('a[href^="/jogo/"]').first();
+  const url = await link.getAttribute("href");
+  await ana.waitForLoadState("networkidle");
+  await link.click({ button: "right" });
+  await ana.getByRole("menuitem", { name: "Nota", exact: true }).hover();
+  await ana.getByRole("menuitemcheckbox", { name: "★★★", exact: true }).click();
+  await toast(ana, "Nota salva.");
+  await ana.goto(`/u/${anaName}/jogos`);
+  await ana.locator(`main a[href="${url}"]`).waitFor();
+  await ana.getByRole("link", { name: "Todos 3" }).waitFor();
+  await ana.goto(`/u/${anaName}/jogos?status=finalizado`);
+  await ana.getByRole("link", { name: "Finalizado 1" }).waitFor();
+  assert.equal(await ana.locator(`main a[href="${url}"]`).count(), 0);
+});
+
 await step("horas e notas pessoais", async () => {
   await ana.goto(game);
   await ana.getByRole("button", { name: "Horas, datas e notas" }).click();
@@ -173,7 +197,11 @@ await step("convite de amizade, notificação e aceite", async () => {
   await bia.getByRole("button", { name: "Adicionar" }).click();
   await bia.getByRole("button", { name: "Cancelar convite" }).waitFor();
   await ana.goto("/notificacoes");
-  await ana.getByText("quer ser seu amigo.").waitFor();
+  // Durante o streaming o React guarda uma cópia oculta; no fim só pode restar uma.
+  const invite = ana.getByText("quer ser seu amigo.");
+  await invite.filter({ visible: true }).waitFor();
+  await ana.waitForLoadState("networkidle");
+  assert.equal(await invite.count(), 1);
   await ana.getByRole("button", { name: "Aceitar" }).click();
   await toast(ana, /agora são amigos/);
 });
@@ -191,7 +219,7 @@ await step("feed do amigo, curtida e comentário", async () => {
   await bia.getByRole("listitem").getByText("Concordo demais!").waitFor();
   assert.equal((await bia.content()).includes("segredo-da-ana"), false);
   await ana.goto("/notificacoes");
-  await ana.getByText("comentou em").waitFor();
+  await ana.getByText("comentou em").filter({ visible: true }).waitFor();
   await ana.getByText("curtiu").first().waitFor();
   await shot(ana, "07-notificacoes");
 });
@@ -211,7 +239,8 @@ await step("configurações: perfil e troca de senha", async () => {
   const photo = await ana.locator('main img[src^="/api/avatar/"]').first().getAttribute("src");
   assert.equal((await ana.request.get(photo)).headers()["content-type"], "image/webp");
   await ana.getByLabel("Senha atual").fill(password);
-  await ana.getByLabel("Nova senha").fill(`${password}2`);
+  await ana.getByLabel("Nova senha", { exact: true }).fill(`${password}2`);
+  await ana.getByLabel("Confirmar nova senha").fill(`${password}2`);
   await ana.getByRole("button", { name: "Trocar senha" }).click();
   await toast(ana, /Senha trocada/);
 });
@@ -265,10 +294,10 @@ await step("excluir review e sair da conta", async () => {
   await ana.getByRole("heading", { name: /Registre os jogos/ }).waitFor();
   await ana.goto("/entrar");
   await ana.getByLabel("E-mail ou nome de usuário").fill(anaName);
-  await ana.getByLabel("Senha").fill("senha-errada");
+  await ana.getByLabel("Senha", { exact: true }).fill("senha-errada");
   await ana.getByRole("button", { name: "Entrar" }).click();
   await ana.getByText("Usuário ou senha incorretos.").waitFor();
-  await ana.getByLabel("Senha").fill(`${password}2`);
+  await ana.getByLabel("Senha", { exact: true }).fill(`${password}2`);
   await ana.getByRole("button", { name: "Entrar" }).click();
   await ana.getByRole("heading", { name: `Olá, ${anaName}` }).waitFor();
 });

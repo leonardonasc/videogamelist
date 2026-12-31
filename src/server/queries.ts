@@ -22,6 +22,10 @@ import type { GameCard, StatusKey, UserCard } from "@/lib/shared";
 import { gameCard } from "./games";
 
 const userCard = { id: user.id, name: user.name, username: user.username, image: user.image };
+/** Um jogo está na coleção se tem status ou nota; só curtir não basta. */
+const inLibrary = or(isNotNull(entries.status), isNotNull(entries.rating))!;
+/** Já jogado: tem nota, ou um status que não seja "pensando em jogar". */
+const played = or(isNotNull(entries.rating), ne(entries.status, "backlog"))!;
 const escapeLike = (s: string) => s.replace(/[\\%_]/g, "\\$&");
 
 /* ---------- pessoas ---------- */
@@ -96,7 +100,7 @@ export async function findMembers(query: string, limit = 30) {
   return db
     .select({ ...userCard, bio: user.bio, games: count(entries.gameId) })
     .from(user)
-    .leftJoin(entries, and(eq(entries.userId, user.id), isNotNull(entries.status)))
+    .leftJoin(entries, and(eq(entries.userId, user.id), inLibrary))
     .where(query ? or(ilike(user.username, term), ilike(user.name, term)) : undefined)
     .groupBy(user.id)
     .orderBy(desc(count(entries.gameId)), asc(user.username))
@@ -261,7 +265,7 @@ export async function getFriendsLatest(friendIds: string[], limit = 6) {
     .from(entries)
     .innerJoin(user, eq(user.id, entries.userId))
     .innerJoin(games, eq(games.id, entries.gameId))
-    .where(and(inArray(entries.userId, friendIds), inArray(entries.status, ["playing", "completed", "dropped", "paused"])))
+    .where(and(inArray(entries.userId, friendIds), played))
     .orderBy(desc(entries.updatedAt))
     .limit(limit);
 }
@@ -273,7 +277,7 @@ export async function getFriendsOnGame(friendIds: string[], gameId: number) {
     .select({ user: userCard, status: entries.status, rating: entries.rating })
     .from(entries)
     .innerJoin(user, eq(user.id, entries.userId))
-    .where(and(eq(entries.gameId, gameId), inArray(entries.userId, friendIds), isNotNull(entries.status)))
+    .where(and(eq(entries.gameId, gameId), inArray(entries.userId, friendIds), inLibrary))
     .orderBy(desc(entries.updatedAt))
     .limit(24);
 }
@@ -332,7 +336,10 @@ export async function getUserStats(userId: string) {
   const [ratings, byStatus, [totals], [year], [reviewCount]] = await Promise.all([
     ratingSummary(where),
     statusCounts(where),
-    db.select({ hours: sum(entries.hours).mapWith(Number) }).from(entries).where(where),
+    db
+      .select({ hours: sum(entries.hours).mapWith(Number), games: sql<number>`(count(*) filter (where ${inLibrary}))::int` })
+      .from(entries)
+      .where(where),
     db.select({ n: count() }).from(logs).where(and(eq(logs.userId, userId), gte(logs.playedOn, thisYear))),
     db.select({ n: count() }).from(logs).where(and(eq(logs.userId, userId), isNotNull(logs.body))),
   ]);
@@ -342,7 +349,7 @@ export async function getUserStats(userId: string) {
     hours: totals.hours ?? 0,
     loggedThisYear: year.n,
     reviews: reviewCount.n,
-    total: Object.values(byStatus).reduce((a, b) => a + b, 0),
+    total: totals.games,
   };
 }
 
@@ -351,7 +358,7 @@ export async function getUserBreakdown(userId: string) {
   "use cache";
   cacheLife("minutes");
   cacheTag(`user-stats:${userId}`);
-  const mine = and(eq(entries.userId, userId), isNotNull(entries.status), ne(entries.status, "backlog"));
+  const mine = and(eq(entries.userId, userId), played);
   const top = (column: AnyPgColumn) => {
     const label = sql<string>`unnest(${column})`;
     return db
@@ -417,7 +424,7 @@ export async function getLibrary(
     .where(
       and(
         eq(entries.userId, userId),
-        opts.liked ? eq(entries.liked, true) : isNotNull(entries.status),
+        opts.liked ? eq(entries.liked, true) : inLibrary,
         opts.status ? eq(entries.status, opts.status) : undefined,
       ),
     )

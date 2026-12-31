@@ -1,8 +1,8 @@
 "use client";
 
-import { Bell as BellIcon, Menu, Moon, Plus, Search, Sun } from "lucide-react";
+import { Bell as BellIcon, CircleUserRound, Gamepad2, House, List, Moon, Search, Sun, Users } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { authClient } from "@/lib/auth-client";
 import type { GameCard } from "@/lib/shared";
@@ -13,7 +13,7 @@ import { MenuButton, type MenuEntry } from "./menu";
 import { useApp } from "./providers";
 import { Avatar } from "./user";
 
-const iconButton = "relative rounded p-2 hover:text-white";
+const iconButton = "relative rounded-md p-2 text-text hover:bg-raised hover:text-ink";
 
 function subscribeTheme(onChange: () => void) {
   const observer = new MutationObserver(onChange);
@@ -44,35 +44,11 @@ export function Bell() {
     <Link href="/notificacoes" aria-label={unread ? `Notificações: ${unread} não lidas` : "Notificações"} className={iconButton}>
       <BellIcon className="size-5" />
       {unread > 0 && (
-        <span className="absolute top-0.5 right-0 min-w-4 rounded-full bg-[#ff9010] px-1 text-center text-[11px] leading-4 font-bold text-[#14181c]">
+        <span className="absolute top-0.5 right-0 min-w-4 rounded-full bg-orange px-1 text-center text-[11px] leading-4 font-bold text-bg">
           {unread > 99 ? "99+" : unread}
         </span>
       )}
     </Link>
-  );
-}
-
-export function LogButton() {
-  const { openLog } = useApp();
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <button type="button" onClick={() => setOpen(true)} className="btn btn-green ml-1 h-8 px-2.5" aria-label="Registrar jogo">
-        <Plus className="size-4" strokeWidth={3} />
-        <span className="hidden sm:inline">Registrar</span>
-      </button>
-      {open && (
-        <Dialog title="Registrar um jogo" onClose={() => setOpen(false)}>
-          <GamePicker
-            autoFocus
-            onPick={(game) => {
-              setOpen(false);
-              openLog(game);
-            }}
-          />
-        </Dialog>
-      )}
-    </>
   );
 }
 
@@ -98,8 +74,12 @@ export function SearchBox() {
   };
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} aria-label="Buscar jogos" title="Buscar jogos ( / )" className={iconButton}>
-        <Search className="size-5" />
+      <button type="button" onClick={() => setOpen(true)} aria-label="Buscar jogos"
+        className={`${iconButton} lg:flex lg:w-60 lg:items-center lg:gap-2 lg:border lg:border-line lg:bg-bg lg:px-3 lg:py-1.5 lg:text-mute`}
+      >
+        <Search className="size-5 lg:size-4" />
+        <span className="hidden flex-1 text-left text-sm lg:inline">Buscar jogos</span>
+        <kbd className="hidden rounded border border-line px-1.5 font-sans text-xs lg:inline">/</kbd>
       </button>
       {open && (
         <Dialog title="Buscar jogos" onClose={() => setOpen(false)}>
@@ -144,31 +124,63 @@ function useAccountMenu(viewer: Viewer): MenuEntry[] {
 
 export function UserMenu({ viewer }: { viewer: Viewer }) {
   return (
-    <MenuButton entries={useAccountMenu(viewer)} label="Menu da conta" className="flex items-center gap-2 rounded hover:text-white">
-      <Avatar user={viewer} size={26} />
-      <span className="max-w-32 truncate">{viewer.name}</span>
+    <MenuButton entries={useAccountMenu(viewer)} label="Menu da conta" className="ml-1 rounded-full">
+      <Avatar user={viewer} size={32} />
     </MenuButton>
   );
 }
 
-export function MobileMenu({ viewer }: { viewer: Viewer | null }) {
-  return viewer ? <MobileAccount viewer={viewer} /> : <MobileLinks extra={[["Entrar", "/entrar"], ["Criar conta", "/cadastro"]]} />;
+const LINKS = [
+  { href: "/jogos", label: "Jogos", icon: Gamepad2 },
+  { href: "/listas", label: "Listas", icon: List },
+  { href: "/membros", label: "Membros", icon: Users },
+];
+const HOME = { href: "/", label: "Início", icon: House };
+
+function useNav(viewer: Viewer | null) {
+  const pathname = usePathname();
+  const profile = viewer ? `/u/${viewer.username}` : "/entrar";
+  const within = (href: string) => (href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`));
+  return { profile, within };
 }
 
-function MobileAccount({ viewer }: { viewer: Viewer }) {
-  return <MobileLinks after={useAccountMenu(viewer)} />;
-}
-
-function MobileLinks({ extra = [], after = [] }: { extra?: [string, string][]; after?: MenuEntry[] }) {
-  const router = useRouter();
-  const links: [string, string][] = [...extra, ["Jogos", "/jogos"], ["Listas", "/listas"], ["Membros", "/membros"]];
-  const entries: MenuEntry[] = links.map(([label, href]) => ({
-    label: after.length && label !== "Membros" ? `Explorar ${label.toLowerCase()}` : label,
-    onSelect: () => router.push(href),
-  }));
+/** Links do topo, no computador. */
+export function NavLinks({ viewer }: { viewer: Viewer | null }) {
+  const { profile, within } = useNav(viewer);
+  const links = viewer ? [HOME, ...LINKS, { href: profile, label: "Meu perfil", icon: CircleUserRound }] : LINKS;
   return (
-    <MenuButton entries={after.length ? [...entries, "separator", ...after] : entries} label="Menu" className={`${iconButton} md:hidden`}>
-      <Menu className="size-5" />
-    </MenuButton>
+    <nav aria-label="Principal" className="hidden h-full items-stretch gap-1 md:flex">
+      {links.map(({ href, label }) => (
+        <Link
+          key={href}
+          href={href}
+          aria-current={within(href) ? "page" : undefined}
+          className={`flex items-center border-b-2 px-3 pt-0.5 text-[15px] font-medium ${within(href) ? "border-green text-ink" : "border-transparent text-text hover:text-ink"}`}
+        >
+          {label}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+/** Barra de abas fixa embaixo, no celular. */
+export function TabBar({ viewer }: { viewer: Viewer | null }) {
+  const { profile, within } = useNav(viewer);
+  const tabs = [HOME, ...LINKS, { href: profile, label: viewer ? "Perfil" : "Entrar", icon: CircleUserRound }];
+  return (
+    <nav aria-label="Abas" className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-panel pb-[env(safe-area-inset-bottom)] md:hidden">
+      {tabs.map(({ href, label, icon: Icon }) => (
+        <Link
+          key={href}
+          href={href}
+          aria-current={within(href) ? "page" : undefined}
+          className={`flex h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs ${within(href) ? "font-semibold text-green" : "text-text"}`}
+        >
+          <Icon className="size-5" />
+          {label}
+        </Link>
+      ))}
+    </nav>
   );
 }

@@ -6,9 +6,10 @@ import { toast } from "sonner";
 import { authClient } from "@/lib/auth-client";
 import { type GameCard, MAX_FAVORITES, type UserCard } from "@/lib/shared";
 import { saveAvatar, setFavorites, updateProfile } from "@/server/actions";
-import { authMessage } from "./auth-form";
+import { authMessage, PASSWORD_MISMATCH } from "./auth-form";
 import { Cover } from "./cover";
 import { GamePicker } from "./game-picker";
+import { PasswordInput } from "./password-input";
 import { report, useApp } from "./providers";
 import { Avatar } from "./user";
 
@@ -172,6 +173,10 @@ export function PasswordForm() {
     e.preventDefault();
     const element = e.currentTarget;
     const form = new FormData(element);
+    if (form.get("next") !== form.get("confirm")) {
+      toast.error(PASSWORD_MISMATCH);
+      return;
+    }
     setBusy(true);
     try {
       const { error } = await authClient.changePassword({
@@ -194,11 +199,15 @@ export function PasswordForm() {
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <label htmlFor="s-current" className="label">Senha atual</label>
-          <input id="s-current" name="current" type="password" required autoComplete="current-password" className="field" />
+          <PasswordInput id="s-current" name="current" required autoComplete="current-password" />
         </div>
         <div>
           <label htmlFor="s-next" className="label">Nova senha</label>
-          <input id="s-next" name="next" type="password" required minLength={8} maxLength={128} autoComplete="new-password" className="field" />
+          <PasswordInput id="s-next" name="next" required minLength={8} maxLength={128} autoComplete="new-password" />
+        </div>
+        <div className="sm:col-start-2">
+          <label htmlFor="s-confirm" className="label">Confirmar nova senha</label>
+          <PasswordInput id="s-confirm" name="confirm" required maxLength={128} autoComplete="new-password" />
         </div>
       </div>
       <button type="submit" disabled={busy} className="btn">{busy ? "Trocando…" : "Trocar senha"}</button>

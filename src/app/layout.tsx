@@ -14,7 +14,7 @@ export const metadata: Metadata = {
   title: { default: "videogamelist", template: "%s · videogamelist" },
   description: "Registre os jogos que você jogou, escreva reviews, monte listas e veja o que seus amigos estão jogando.",
 };
-export const viewport: Viewport = { themeColor: "#14181c" };
+export const viewport: Viewport = { viewportFit: "cover" };
 
 // Roda antes da primeira pintura para não piscar o tema errado.
 const themeScript = `try{if(localStorage.theme==="light")document.documentElement.dataset.theme="light"}catch{}`;
@@ -27,7 +27,7 @@ async function App({ children }: { children: React.ReactNode }) {
       <main id="conteudo" className="relative flex-1 pb-16">
         {children}
       </main>
-      <footer className="border-t border-line bg-panel py-6 text-sm text-mute">
+      <footer className="border-t border-line bg-panel pt-6 pb-20 text-sm text-mute md:pb-6">
         <div className="wrap flex flex-wrap justify-between gap-2">
           <p>videogamelist</p>
           <p>Dados e imagens dos jogos: {provider.label}</p>

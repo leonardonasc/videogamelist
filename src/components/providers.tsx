@@ -19,7 +19,8 @@ type AppContext = {
   viewer: Viewer | null;
   library: MyLibrary | null;
   entryOf: (gameId: number) => MyEntry;
-  reload: () => Promise<void>;
+  /** Devolve false se não conseguiu carregar. */
+  reload: () => Promise<boolean>;
   setUnread: (unread: number) => void;
   updateEntry: (gameId: number, patch: Partial<MyEntry>, message?: string) => Promise<void>;
   removeGame: (game: GameCard) => Promise<void>;
@@ -62,12 +63,14 @@ export function Providers({ viewer, children }: { viewer: Viewer | null; childre
   const viewerId = viewer?.id;
 
   const reload = useCallback(async () => {
-    if (!viewerId) return;
+    if (!viewerId) return false;
     try {
       const res = await fetch("/api/me");
       if (res.ok) setLibrary(await res.json());
+      return res.ok;
     } catch {
       // Sem rede: os menus continuam com o último estado conhecido.
+      return false;
     }
   }, [viewerId]);
 
@@ -140,7 +143,16 @@ export function Providers({ viewer, children }: { viewer: Viewer | null; childre
         await report(addToList({ listId: list.id, gameId: game.id }), `${game.name} adicionado a “${list.title}”.`);
       },
       openLog: (game, draft) => {
-        if (!mustLogin()) setLog({ game, draft });
+        if (mustLogin()) return;
+        setLog({ game, draft });
+        // O diálogo só abre com a coleção carregada; senão salvaria por cima do status e da curtida atuais.
+        if (!library) {
+          void reload().then((ok) => {
+            if (ok) return;
+            setLog(null);
+            toast.error("Não foi possível carregar sua coleção. Tente de novo.");
+          });
+        }
       },
       openEntry: (game) => {
         if (!mustLogin()) setEntryGame(game);
@@ -161,7 +173,7 @@ export function Providers({ viewer, children }: { viewer: Viewer | null; childre
   return (
     <Context.Provider value={value}>
       {children}
-      {log && <LogDialog game={log.game} draft={log.draft} onClose={() => setLog(null)} />}
+      {log && library && <LogDialog game={log.game} draft={log.draft} onClose={() => setLog(null)} />}
       {entryGame && <EntryDialog game={entryGame} onClose={() => setEntryGame(null)} />}
       <AlertDialog.Root open={!!question} onOpenChange={(open) => !open && close(false)}>
         <AlertDialog.Portal>
@@ -180,6 +192,7 @@ export function Providers({ viewer, children }: { viewer: Viewer | null; childre
       </AlertDialog.Root>
       <Toaster
         position="bottom-center"
+        mobileOffset={{ bottom: 72 }}
         toastOptions={{ style: { background: "var(--c-raised)", color: "var(--c-ink)", border: "1px solid var(--c-line)" } }}
       />
     </Context.Provider>

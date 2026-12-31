@@ -24,7 +24,7 @@ export default async function DiaryPage({ params, searchParams }: PageProps<"/u/
       <div className="mt-6">
         <Empty>
           O diário está vazio.
-          {viewer?.id === user.id && <> Use “Registrar” no topo da página, ou <Link href="/jogos" className="link font-semibold">escolha um jogo</Link>.</>}
+          {viewer?.id === user.id && <> <Link href="/jogos" className="link font-semibold">Escolha um jogo</Link> e use “Registrar ou avaliar”.</>}
         </Empty>
       </div>
     );

@@ -57,7 +57,7 @@ export function useGameMenu(game: GameCard): MenuEntry[] {
           checked: entry.status === s,
           onSelect: () => void app.updateEntry(game.id, { status: s }, `${game.name}: ${STATUS[s].label.toLowerCase()}.`),
         })),
-        ...(entry.status
+        ...(entry.status || entry.rating
           ? (["separator", { label: "Remover da conta", icon: Trash2, danger: true, onSelect: () => void app.removeGame(game) }] as MenuEntry[])
           : []),
       ],

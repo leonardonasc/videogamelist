@@ -5,7 +5,7 @@ import { useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { authClient } from "@/lib/auth-client";
 import { type GameCard, MAX_FAVORITES, type UserCard } from "@/lib/shared";
-import { saveAvatar, setFavorites, updateProfile } from "@/server/actions";
+import { createPassword, saveAvatar, setFavorites, updateProfile } from "@/server/actions";
 import { authMessage, PASSWORD_MISMATCH } from "./auth-form";
 import { Cover } from "./cover";
 import { GamePicker } from "./game-picker";
@@ -167,7 +167,7 @@ export function FavoritesEditor({ initial }: { initial: GameCard[] }) {
   );
 }
 
-export function PasswordForm() {
+export function PasswordForm({ exists }: { /** Quem entrou pelo Google pode ainda não ter senha. */ exists: boolean }) {
   const [busy, setBusy] = useState(false);
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -178,6 +178,11 @@ export function PasswordForm() {
       return;
     }
     setBusy(true);
+    if (!exists) {
+      await report(createPassword(String(form.get("next"))), "Senha criada. Você já pode entrar com ela.");
+      setBusy(false);
+      return;
+    }
     try {
       const { error } = await authClient.changePassword({
         currentPassword: String(form.get("current")),
@@ -197,20 +202,22 @@ export function PasswordForm() {
   return (
     <form onSubmit={submit} className="space-y-4">
       <div className="grid gap-4 sm:grid-cols-2">
-        <div>
-          <label htmlFor="s-current" className="label">Senha atual</label>
-          <PasswordInput id="s-current" name="current" required autoComplete="current-password" />
-        </div>
+        {exists && (
+          <div>
+            <label htmlFor="s-current" className="label">Senha atual</label>
+            <PasswordInput id="s-current" name="current" required autoComplete="current-password" />
+          </div>
+        )}
         <div>
           <label htmlFor="s-next" className="label">Nova senha</label>
           <PasswordInput id="s-next" name="next" required minLength={8} maxLength={128} autoComplete="new-password" />
         </div>
-        <div className="sm:col-start-2">
+        <div className={exists ? "sm:col-start-2" : ""}>
           <label htmlFor="s-confirm" className="label">Confirmar nova senha</label>
           <PasswordInput id="s-confirm" name="confirm" required maxLength={128} autoComplete="new-password" />
         </div>
       </div>
-      <button type="submit" disabled={busy} className="btn">{busy ? "Trocando…" : "Trocar senha"}</button>
+      <button type="submit" disabled={busy} className="btn">{exists ? (busy ? "Trocando…" : "Trocar senha") : busy ? "Criando…" : "Criar senha"}</button>
     </form>
   );
 }

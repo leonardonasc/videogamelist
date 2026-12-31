@@ -33,6 +33,8 @@ Escolha a fonte antes de ter dados reais: o mesmo jogo vindo do IGDB e do catál
 
 ### Steam
 
+Para entrar e vincular a conta com o Google, preencha `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET` com um ID do cliente OAuth criado em <https://console.cloud.google.com/apis/credentials>. O URI de redirecionamento é `BETTER_AUTH_URL` seguido de `/api/auth/callback/google`. Uma conta que já existe com o mesmo e-mail não é vinculada sozinha, porque os e-mails daqui não são confirmados: a pessoa entra com a senha e vincula em Configurações.
+
 As páginas dos jogos mostram as conquistas da Steam sem configurar nada. Para cada pessoa poder ligar a própria conta em Configurações, preencha `STEAM_API_KEY` com a chave grátis de <https://steamcommunity.com/dev/apikey>. Em produção, `BETTER_AUTH_URL` precisa ser o endereço público, porque é para lá que a Steam devolve o login.
 
 - Entram os jogos com tempo de jogo, com as horas e as conquistas. O perfil da Steam precisa ter “Detalhes dos jogos” público.

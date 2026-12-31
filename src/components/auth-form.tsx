@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { authClient } from "@/lib/auth-client";
+import { GoogleButton, googleMessage } from "./google";
 import { PasswordInput } from "./password-input";
 
 const MESSAGES: Record<string, string> = {
@@ -29,10 +30,10 @@ export function authMessage(error: { code?: string; status?: number }) {
 }
 
 /** Só aceita caminhos internos, para o "voltar" não levar a outro site. */
-const safePath = (path?: string) => (path && /^\/(?![/\\])/.test(path) ? path : "/");
+export const safePath = (path?: string) => (path && /^\/(?![/\\])/.test(path) ? path : "/");
 
-export function AuthForm({ mode, back }: { mode: "login" | "signup"; back?: string }) {
-  const [error, setError] = useState<string | null>(null);
+export function AuthForm({ mode, back, google, problem }: { mode: "login" | "signup"; back?: string; /** Entrada pelo Google configurada. */ google: boolean; /** Erro que o Google devolveu. */ problem?: string }) {
+  const [error, setError] = useState<string | null>(problem ? googleMessage(problem) : null);
   const [busy, setBusy] = useState(false);
   const signup = mode === "signup";
 
@@ -121,6 +122,12 @@ export function AuthForm({ mode, back }: { mode: "login" | "signup"; back?: stri
           {busy ? "Aguarde…" : signup ? "Criar conta" : "Entrar"}
         </button>
       </form>
+      {google && (
+        <>
+          <p aria-hidden className="my-4 flex items-center gap-3 text-sm text-mute before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">ou</p>
+          <GoogleButton back={safePath(back)} page={signup ? "/cadastro" : "/entrar"} />
+        </>
+      )}
       <p className="mt-5 text-[15px]">
         {signup ? "Já tem conta? " : "Ainda não tem conta? "}
         <Link href={other} className="link font-semibold">{signup ? "Entrar" : "Criar conta"}</Link>

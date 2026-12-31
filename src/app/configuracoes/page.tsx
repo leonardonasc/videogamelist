@@ -2,11 +2,12 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { FavoritesEditor, PasswordForm, ProfileForm } from "@/components/settings";
 import { BannerButton } from "@/components/banner";
+import { GooglePanel } from "@/components/google";
 import { ClearGames, ManageGames } from "@/components/manage-games";
 import { SteamPanel } from "@/components/steam";
 import { first, PageTitle, Section } from "@/components/ui";
 import { getSteamAccount } from "@/server/achievements";
-import { requireViewer } from "@/server/auth";
+import { getSignInMethods, googleEnabled, requireViewer } from "@/server/auth";
 import { getFavorites, getUser } from "@/server/queries";
 import { countPending, steamEnabled } from "@/server/steam";
 
@@ -14,12 +15,13 @@ export const metadata: Metadata = { title: "Configurações" };
 
 export default async function SettingsPage({ searchParams }: PageProps<"/configuracoes">) {
   const viewer = await requireViewer();
-  const [profile, favorites, steam, query, unread] = await Promise.all([
+  const [profile, favorites, steam, query, unread, methods] = await Promise.all([
     getUser(viewer.username),
     getFavorites(viewer.id),
     getSteamAccount(viewer.id),
     searchParams,
     countPending(viewer.id),
+    getSignInMethods(viewer.id),
   ]);
   if (!profile) notFound();
   const { id, name, username, image, bio, location, website } = profile;
@@ -47,7 +49,12 @@ export default async function SettingsPage({ searchParams }: PageProps<"/configu
         <p className="mb-4 text-[15px]">Até quatro jogos em destaque no seu perfil. Sem banner, a arte do primeiro aparece no fundo.</p>
         <FavoritesEditor key={favorites.map((f) => f.game.id).join()} initial={favorites.map((f) => f.game)} />
       </Section>
-      <Section title="Senha"><PasswordForm /></Section>
+      <div id="google" className="scroll-mt-20">
+        <Section title="Entrar com o Google">
+          <GooglePanel linked={methods.google} hasPassword={methods.password} enabled={googleEnabled} error={first(query.error)} />
+        </Section>
+      </div>
+      <Section title="Senha"><PasswordForm key={String(methods.password)} exists={methods.password} /></Section>
     </div>
   );
 }

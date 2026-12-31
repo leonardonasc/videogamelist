@@ -1,10 +1,12 @@
 "use server";
 
-import { and, count, eq, gt, inArray, isNull, max, ne, or, sql } from "drizzle-orm";
+import { and, count, eq, gt, inArray, isNotNull, isNull, max, ne, or, sql } from "drizzle-orm";
 import { refresh, updateTag } from "next/cache";
+import { headers } from "next/headers";
 import { z } from "zod";
 import { db } from "@/db";
 import {
+  account,
   activities,
   avatars,
   comments,
@@ -23,7 +25,7 @@ import {
   user,
 } from "@/db/schema";
 import { MAX_FAVORITES, platformChoices, STATUSES } from "@/lib/shared";
-import { getViewer, type Viewer } from "./auth";
+import { auth, canChooseUsername, getSignInMethods, getViewer, type Viewer } from "./auth";
 import { bannerImages } from "./queries";
 import { onlyImported, toHours } from "./steam";
 
@@ -567,6 +569,49 @@ export async function updateProfile(input: z.input<typeof profileInput>) {
   return act(profileInput, input, async (values, viewer) => {
     await db.update(user).set({ ...values, updatedAt: new Date() }).where(eq(user.id, viewer.id));
     touchProfile(viewer);
+  });
+}
+
+const usernameInput = z
+  .string()
+  .trim()
+  .min(3, "O nome de usuário precisa de pelo menos 3 caracteres.")
+  .max(20, "O nome de usuário pode ter até 20 caracteres.")
+  .regex(/^[a-zA-Z0-9_]+$/, "O nome de usuário só aceita letras, números e _.");
+
+/** Primeira entrada pelo Google: troca o nome de usuário provisório. */
+export async function chooseUsername(input: string) {
+  return act(usernameInput, input, async (chosen, viewer) => {
+    if (!(await canChooseUsername(viewer.id))) throw new UserError("O nome de usuário só pode ser escolhido ao criar a conta.");
+    const username = chosen.toLowerCase();
+    const [taken] = await db.select({ id: user.id }).from(user).where(and(eq(user.username, username), ne(user.id, viewer.id)));
+    if (taken) throw new UserError("Esse nome de usuário já está em uso.");
+    await db.update(user).set({ username, displayUsername: chosen, name: chosen, updatedAt: new Date() }).where(eq(user.id, viewer.id));
+    touchProfile(viewer);
+    updateTag(`user:${username}`);
+  });
+}
+
+/** Desvincula o Google, desde que ainda dê para entrar com senha. */
+export async function unlinkGoogle() {
+  return act(z.undefined(), undefined, async (_, viewer) => {
+    await db.transaction(async (tx) => {
+      await tx.select({ id: user.id }).from(user).where(eq(user.id, viewer.id)).for("update");
+      const [password] = await tx
+        .select({ id: account.id })
+        .from(account)
+        .where(and(eq(account.userId, viewer.id), eq(account.providerId, "credential"), isNotNull(account.password)));
+      if (!password) throw new UserError("Crie uma senha antes, para não perder o acesso à conta.");
+      await tx.delete(account).where(and(eq(account.userId, viewer.id), eq(account.providerId, "google")));
+    });
+  });
+}
+
+/** Para quem entrou só pelo Google. Trocar uma senha que já existe exige a atual, em outro formulário. */
+export async function createPassword(input: string) {
+  return act(z.string().min(8, "A senha precisa de pelo menos 8 caracteres.").max(128, "A senha pode ter até 128 caracteres."), input, async (newPassword, viewer) => {
+    if ((await getSignInMethods(viewer.id)).password) throw new UserError("Sua conta já tem senha. Recarregue a página para trocá-la.");
+    await auth.api.setPassword({ body: { newPassword }, headers: await headers() });
   });
 }
 

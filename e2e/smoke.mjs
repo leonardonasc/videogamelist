@@ -57,6 +57,12 @@ async function signUp(page, username) {
   await page.getByRole("heading", { name: `Olá, ${username}` }).waitFor();
 }
 
+/** Escolhe em uma lista do site, que não é um <select> comum. */
+async function choose(page, label, option) {
+  await page.getByLabel(label, { exact: true }).click();
+  await page.getByRole("option", { name: option, exact: true }).click();
+}
+
 const [ana, bia] = [await person("ana"), await person("bia")];
 const [anaName, biaName] = [`ana_${run}`, `bia_${run}`];
 let game, reviewUrl, listUrl;
@@ -191,11 +197,25 @@ await step("adicionar pela busca, com plataforma", async () => {
   await toast(ana, "Plataforma salva.");
 });
 
+await step("busca da página de jogos e da coleção enquanto digita", async () => {
+  await ana.goto("/jogos");
+  await ana.waitForLoadState("networkidle");
+  await ana.getByRole("combobox", { name: "Buscar jogos" }).fill("celeste");
+  await ana.getByRole("listbox").getByRole("option", { name: /Celeste/ }).first().click();
+  await ana.waitForURL("**/jogo/celeste**");
+  await ana.goto(`/u/${anaName}/jogos`);
+  await ana.waitForLoadState("networkidle");
+  await ana.getByRole("searchbox", { name: "Buscar nesta coleção" }).fill("celest");
+  await ana.waitForURL("**/jogos?q=celest");
+  await ana.locator(".poster-grid > li").nth(1).waitFor({ state: "detached" });
+  assert.equal(await ana.locator(".poster-grid > li").count(), 1);
+});
+
 await step("console antigo, empresa e cor do jogo", async () => {
   await ana.goto("/jogos");
   await ana.waitForLoadState("networkidle");
   const plain = await ana.evaluate(() => getComputedStyle(document.body).backgroundColor);
-  await ana.getByLabel("Plataforma", { exact: true }).selectOption("ps2");
+  await choose(ana, "Plataforma", "PlayStation 2");
   await ana.getByRole("heading", { name: "Jogos de PlayStation 2" }).waitFor();
   await ana.locator('main a[href^="/jogo/"]').first().click();
   await ana.waitForURL("**/jogo/**");
@@ -218,7 +238,7 @@ await step("horas e notas pessoais", async () => {
 await step("criar lista privada, que outra pessoa não vê", async () => {
   await ana.goto("/listas/nova");
   await ana.getByLabel("Nome", { exact: true }).fill(`Jogos de chuva ${run}`);
-  await ana.getByLabel("Quem pode ver").selectOption("private");
+  await choose(ana, "Quem pode ver", "Só eu");
   await ana.getByLabel("Lista numerada (ranking)").check();
   for (const name of ["hades", "celeste"]) {
     await ana.getByRole("combobox", { name: "Buscar jogo" }).fill(name);
@@ -237,7 +257,7 @@ await step("criar lista privada, que outra pessoa não vê", async () => {
 
 await step("tornar a lista pública", async () => {
   await ana.goto(`${listUrl}/editar`);
-  await ana.getByLabel("Quem pode ver").selectOption("public");
+  await choose(ana, "Quem pode ver", "Todo mundo");
   await ana.getByRole("button", { name: "Salvar lista" }).click();
   await ana.waitForURL(/\/lista\/\d+$/);
   await bia.goto(listUrl);

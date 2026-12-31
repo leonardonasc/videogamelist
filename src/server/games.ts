@@ -1,12 +1,12 @@
 import "server-only";
-import { arrayContains, eq, or, sql } from "drizzle-orm";
+import { and, arrayContains, eq, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
 import { db } from "@/db";
 import { type Game, games } from "@/db/schema";
 import { type GameCard, normalize } from "@/lib/shared";
 import { type BrowseParams, type ExternalGame } from "./external";
 import { fetchGame, provider, STALE_AFTER } from "./providers";
-import { wikidataSummary } from "./wikidata";
+import { wikidataPlatforms, wikidataSummary } from "./wikidata";
 
 export const gameCard = {
   id: games.id,
@@ -166,14 +166,59 @@ export async function getWikiSummary(gameId: number, externalId: number): Promis
   }
 }
 
+const RECHECK_PLATFORMS = 30 * 24 * 60 * 60 * 1000;
+
+/** A Steam só conhece PC: soma os consoles que o Wikidata lista. Cada jogo é conferido uma vez por mês. */
+export async function completePlatforms(gameIds: number[]): Promise<void> {
+  for (let i = 0; i < gameIds.length; i += 100) {
+    const rows = await db
+      .select({ id: games.id, appid: games.steamAppId, name: games.name, releaseDate: games.releaseDate })
+      .from(games)
+      .where(
+        and(
+          inArray(games.id, gameIds.slice(i, i + 100)),
+          eq(games.source, "steam"),
+          isNotNull(games.steamAppId),
+          or(isNull(games.platformsAt), lt(games.platformsAt, new Date(Date.now() - RECHECK_PLATFORMS))),
+        ),
+      )
+      .orderBy(games.id);
+    if (!rows.length) continue;
+    const found = await wikidataPlatforms(rows.map((g) => ({ ...g, appid: g.appid! })));
+    const extra = JSON.stringify(rows.map((g) => ({ id: g.id, extra: found.get(g.id) ?? [] })));
+    await db.execute(sql`
+      update ${games} set platforms_at = now(), platforms = array(
+        select p from unnest(${games.platforms} || x.extra) with ordinality as t(p, n) group by p order by min(n)
+      )
+      from jsonb_to_recordset(${extra}::jsonb) as x(id int, extra text[])
+      where ${games.id} = x.id`);
+  }
+}
+
+/** Plataformas em que o jogo saiu. Se a conferência falhar, valem as que já se conhecem. */
+export async function getPlatforms(gameId: number): Promise<string[] | null> {
+  await completePlatforms([gameId]).catch((e) => console.error("[plataformas]", e instanceof Error ? e.message : e));
+  const [game] = await db.select({ platforms: games.platforms }).from(games).where(eq(games.id, gameId));
+  return game?.platforms ?? null;
+}
 
 export async function getGame(slug: string): Promise<Game | null> {
   "use cache";
   cacheLife("hours");
-  const [game] = await db.select().from(games).where(eq(games.slug, slug));
+  const bySlug = () => db.select().from(games).where(eq(games.slug, slug));
+  let [game] = await bySlug();
   if (!game) {
     cacheLife("seconds");
     return null;
+  }
+  if (game.source === "steam" && !game.platformsAt) {
+    try {
+      await completePlatforms([game.id]);
+      [game] = await bySlug();
+    } catch (e) {
+      cacheLife("minutes");
+      console.error("[plataformas]", e instanceof Error ? e.message : e);
+    }
   }
   if (Date.now() - game.fetchedAt.getTime() < STALE_AFTER) return game;
   try {

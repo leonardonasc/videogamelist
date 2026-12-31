@@ -118,6 +118,8 @@ export const games = pgTable(
     /** Id na Steam, venha o jogo de lá ou de outra fonte. É o que liga o jogo às conquistas. */
     steamAppId: integer("steam_app_id"),
     achievementsAt: timestamp("achievements_at", { withTimezone: true }),
+    /** Quando os consoles foram conferidos fora da Steam, que só conhece PC. */
+    platformsAt: timestamp("platforms_at", { withTimezone: true }),
     fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("games_source_external_idx").on(t.source, t.externalId), index("games_steam_app_idx").on(t.steamAppId)],

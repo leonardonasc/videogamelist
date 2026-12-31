@@ -1,10 +1,10 @@
 import "server-only";
-import { and, asc, count, eq, gt, inArray, isNull, notInArray, sql } from "drizzle-orm";
+import { and, asc, count, eq, gt, inArray, isNull, notInArray, or, sql } from "drizzle-orm";
 import { cacheLife, cacheTag, revalidateTag } from "next/cache";
 import { db } from "@/db";
 import { achievements, entries, games, steamAccounts, steamGames, unlocks } from "@/db/schema";
 import { getJson, TIMEOUT } from "./external";
-import { saveGames } from "./games";
+import { completePlatforms, saveGames } from "./games";
 import { provider, STALE_AFTER } from "./providers";
 
 const API = "https://api.steampowered.com";
@@ -192,7 +192,23 @@ export async function getPlayersNow(appid: number): Promise<number | null> {
 /** Uma casa decimal, como a Steam mostra. */
 export const toHours = (minutes: number) => Math.max(Math.round(minutes / 6) / 10, 0.1);
 
-type OwnedGame = { appid: number; playtime_forever: number; rtime_last_played?: number };
+type OwnedGame = {
+  appid: number;
+  playtime_forever: number;
+  playtime_windows_forever?: number;
+  playtime_mac_forever?: number;
+  playtime_linux_forever?: number;
+  rtime_last_played?: number;
+};
+
+const PC = ["Windows", "macOS", "Linux"];
+
+/** Sistema em que a pessoa mais jogou, entre os que o jogo tem. A Steam não separa as horas mais antigas. */
+function systemOf(g: OwnedGame, platforms: string[]) {
+  const minutes = [g.playtime_windows_forever ?? 0, g.playtime_mac_forever ?? 0, g.playtime_linux_forever ?? 0];
+  const options = PC.filter((name) => platforms.includes(name));
+  return options.sort((a, b) => minutes[PC.indexOf(b)] - minutes[PC.indexOf(a)])[0] ?? "Windows";
+}
 
 /** De id da Steam para id daqui, buscando no catálogo só os jogos que ainda não conhecemos. */
 async function resolveGames(appids: number[]): Promise<Map<number, number>> {
@@ -215,7 +231,6 @@ async function resolveGames(appids: number[]): Promise<Map<number, number>> {
   return map;
 }
 
-/** Lê os jogos e as horas. As conquistas vêm depois, aos poucos, por `syncAchievements`. */
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 /** Registros que só existem por causa das horas importadas: a pessoa não acrescentou nada. */
@@ -225,7 +240,8 @@ export const onlyImported = (userId: string) =>
     isNull(entries.status),
     isNull(entries.rating),
     isNull(entries.notes),
-    isNull(entries.platform),
+    // O sistema também vem da Steam.
+    or(isNull(entries.platform), inArray(entries.platform, PC)),
     isNull(entries.startedAt),
     isNull(entries.finishedAt),
     eq(entries.liked, false),
@@ -240,6 +256,7 @@ async function dropGone(tx: Tx, userId: string, gone: number[]) {
   await tx.delete(steamGames).where(and(eq(steamGames.userId, userId), inArray(steamGames.gameId, gone)));
 }
 
+/** Lê os jogos, as horas e o sistema. As conquistas vêm depois, aos poucos, por `syncAchievements`. */
 export async function syncLibrary(userId: string): Promise<void> {
   const [account] = await db.select().from(steamAccounts).where(eq(steamAccounts.userId, userId));
   if (!account) throw new SteamError("Conecte sua conta Steam primeiro.");
@@ -253,10 +270,15 @@ export async function syncLibrary(userId: string): Promise<void> {
   if (!response.games) throw new SteamError(PRIVATE_GAMES);
   const played = response.games.filter((g) => g.playtime_forever > 0);
   const ids = await resolveGames(played.map((g) => g.appid));
+  const systems = new Map(
+    ids.size ? (await db.select({ id: games.id, platforms: games.platforms }).from(games).where(inArray(games.id, [...ids.values()]))).map((g) => [g.id, g.platforms]) : [],
+  );
+  const platformOf = new Map<number, string>();
   const owned = new Map<number, { gameId: number; minutes: number; lastPlayedAt: Date | null }>();
   for (const g of played) {
     const gameId = ids.get(g.appid);
     if (gameId && !owned.has(gameId)) {
+      platformOf.set(gameId, systemOf(g, systems.get(gameId) ?? []));
       owned.set(gameId, {
         gameId,
         minutes: g.playtime_forever,
@@ -271,7 +293,7 @@ export async function syncLibrary(userId: string): Promise<void> {
     if (!locked) return;
     const before = new Map((await tx.select().from(steamGames).where(eq(steamGames.userId, userId))).map((g) => [g.gameId, g]));
     const mine = new Map(
-      (await tx.select({ gameId: entries.gameId, hours: entries.hours }).from(entries).where(eq(entries.userId, userId))).map((e) => [e.gameId, e]),
+      (await tx.select({ gameId: entries.gameId, hours: entries.hours, platform: entries.platform }).from(entries).where(eq(entries.userId, userId))).map((e) => [e.gameId, e]),
     );
     const rows = [...owned.values()].map((g) => ({ userId, ...g }));
     const changed = rows.filter(({ gameId, minutes }) => {
@@ -280,7 +302,8 @@ export async function syncLibrary(userId: string): Promise<void> {
       // Já importado e sem registro: a pessoa tirou o jogo da conta, então ele não volta.
       if (!entry) return !previous;
       if (previous?.visibility === "private") return false;
-      if (entry.hours === toHours(minutes)) return false;
+      // As horas são da Steam, então foi no PC: falta só dizer isso.
+      if (entry.hours === toHours(minutes)) return entry.platform === null;
       // Horas digitadas à mão (de um console, por exemplo) não são trocadas.
       return entry.hours === null || (!!previous && entry.hours === toHours(previous.minutes));
     });
@@ -306,13 +329,14 @@ export async function syncLibrary(userId: string): Promise<void> {
             userId,
             gameId: g.gameId,
             hours: toHours(g.minutes),
+            platform: platformOf.get(g.gameId),
             // A data é a da última partida, para a importação não parecer que tudo foi jogado hoje.
             updatedAt: g.lastPlayedAt ?? new Date(0),
           })),
         )
         .onConflictDoUpdate({
           target: [entries.userId, entries.gameId],
-          set: { hours: excluded("hours"), updatedAt: sql`greatest(${entries.updatedAt}, excluded.updated_at)` },
+          set: { hours: excluded("hours"), platform: sql`coalesce(${entries.platform}, excluded.platform)`, updatedAt: sql`greatest(${entries.updatedAt}, excluded.updated_at)` },
         });
     }
     // O que a pessoa escondeu continua anotado, para não reaparecer se a Steam voltar a listar.
@@ -320,6 +344,14 @@ export async function syncLibrary(userId: string): Promise<void> {
     await tx.update(steamAccounts).set({ syncedAt: new Date() }).where(eq(steamAccounts.userId, userId));
   });
   revalidateTag(`user-stats:${userId}`, { expire: 0 });
+
+  // Deixa os consoles de cada jogo prontos para os menus. Se falhar, são conferidos quando a pessoa abrir a lista.
+  try {
+    const mine = await db.select({ id: entries.gameId }).from(entries).where(eq(entries.userId, userId));
+    await completePlatforms(mine.map((e) => e.id));
+  } catch (e) {
+    console.error("[plataformas]", e instanceof Error ? e.message : e);
+  }
 }
 
 type PlayerAchievement = { apiname: string; achieved: number; unlocktime: number };

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
+import { GameSearch } from "@/components/game-search";
 import { PlatformFilter } from "@/components/platform";
 import { Poster } from "@/components/poster";
 import { Empty, first, Pager, PageTitle, Pills, Section, toPage } from "@/components/ui";
@@ -48,7 +49,7 @@ export default async function GamesPage({ searchParams }: PageProps<"/jogos">) {
     <div className="wrap">
       <PageTitle>{query ? `Resultados para “${query}”` : platform ? `Jogos de ${platform.label}` : "Jogos"}</PageTitle>
       <form action="/jogos" role="search" key={`${query}|${platform?.key}`} className="mt-5 flex gap-2">
-        <input type="search" name="q" aria-label="Buscar jogos" placeholder="Nome do jogo" defaultValue={query} maxLength={80} className="field" />
+        <GameSearch defaultValue={query} />
         <PlatformFilter value={platform?.key} />
         {genre && <input type="hidden" name="genero" value={genre} />}
         <button type="submit" className="btn h-auto">Buscar</button>

@@ -17,7 +17,7 @@ import {
   notifications,
   user,
 } from "@/db/schema";
-import type { GameCard, StatusKey, UserCard } from "@/lib/shared";
+import { type GameCard, normalize, type StatusKey, type UserCard } from "@/lib/shared";
 import { getSteamAccount } from "./achievements";
 import { gameCard } from "./games";
 import { steamEnabled } from "./steam";
@@ -459,8 +459,9 @@ export const LIBRARY_SORTS = [
 
 export async function getLibrary(
   userId: string,
-  opts: { status?: StatusKey; liked?: boolean; sort?: string; limit?: number; offset?: number },
+  opts: { status?: StatusKey; liked?: boolean; sort?: string; query?: string; limit?: number; offset?: number },
 ) {
+  const name = normalize(opts.query ?? "").replaceAll(" ", "");
   const order = {
     nota: sql`${entries.rating} desc nulls last`,
     nome: asc(games.name),
@@ -476,6 +477,10 @@ export async function getLibrary(
         eq(entries.userId, userId),
         opts.liked ? eq(entries.liked, true) : inLibrary,
         opts.status ? eq(entries.status, opts.status) : undefined,
+        // Sem acento, espaço nem pontuação: "pokemon" acha "Pokémon" e "spiderman" acha "Spider-Man".
+        name
+          ? sql`strpos(regexp_replace(translate(lower(${games.name}), 'áàâãäåéèêëíìîïóòôõöúùûüçñ™®©', 'aaaaaaeeeeiiiiooooouuuucn'), '[^[:alnum:]]+', '', 'g'), ${name}) > 0`
+          : undefined,
       ),
     )
     .orderBy(...(order ? [order] : []), desc(entries.updatedAt), asc(games.id))

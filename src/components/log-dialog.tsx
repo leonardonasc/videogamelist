@@ -2,13 +2,15 @@
 
 import { Heart } from "lucide-react";
 import { useState } from "react";
-import { type GameCard, STATUS, STATUSES, type StatusKey, today, year } from "@/lib/shared";
+import { type GameCard, type StatusKey, today, year } from "@/lib/shared";
 import { saveLog } from "@/server/actions";
 import { Dialog } from "./dialog";
 import { Cover } from "./cover";
-import { PlatformOptions } from "./platform";
+import { PlatformSelect } from "./platform";
 import { report, useApp } from "./providers";
+import { Select } from "./select";
 import { StarInput } from "./star-input";
+import { STATUS_OPTIONS } from "./status-options";
 
 export type LogDraft = {
   id: number;
@@ -107,25 +109,19 @@ export function LogDialog({ game, draft, onClose }: { game: GameCard; draft?: Lo
             {!draft && (
               <div>
                 <label htmlFor="log-platform" className="label">Plataforma</label>
-                <select id="log-platform" name="platform" defaultValue={current.platform ?? ""} className="field w-44 py-1.5">
-                  <option value="">Não informar</option>
-                  <PlatformOptions game={game.platforms} current={current.platform} />
-                </select>
+                <PlatformSelect id="log-platform" name="platform" game={game} empty="Não informar" current={current.platform} defaultValue={current.platform ?? ""} className="w-48! py-1.5!" />
               </div>
             )}
             {!draft && (
               <div>
                 <label htmlFor="log-status" className="label">Status</label>
-                <select
+                <Select
                   id="log-status"
                   name="status"
                   defaultValue={current.status && current.status !== "backlog" ? current.status : "completed"}
-                  className="field w-auto py-1.5"
-                >
-                  {STATUSES.map((s) => (
-                    <option key={s} value={s}>{STATUS[s].label}</option>
-                  ))}
-                </select>
+                  groups={[{ options: STATUS_OPTIONS }]}
+                  className="w-48! py-1.5!"
+                />
               </div>
             )}
             <button type="submit" disabled={saving} className="btn btn-green ml-auto self-end">

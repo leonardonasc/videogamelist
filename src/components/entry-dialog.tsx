@@ -1,14 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { type GameCard, STATUS, STATUSES, type StatusKey, today } from "@/lib/shared";
+import { type GameCard, type StatusKey, today } from "@/lib/shared";
 import { setEntry } from "@/server/actions";
 import type { getEntry } from "@/server/queries";
 import { Cover } from "./cover";
 import { Dialog } from "./dialog";
-import { PlatformOptions } from "./platform";
+import { PlatformSelect } from "./platform";
 import { report, useApp } from "./providers";
+import { Select } from "./select";
 import { StarInput } from "./star-input";
+import { STATUS_OPTIONS } from "./status-options";
 
 type Entry = Awaited<ReturnType<typeof getEntry>>;
 
@@ -75,12 +77,7 @@ function EntryForm({ game, entry, onClose }: { game: GameCard; entry: Entry; onC
       <div className="grid min-w-0 flex-1 grid-cols-2 gap-4">
         <div>
           <label htmlFor="e-status" className="label">Status</label>
-          <select id="e-status" name="status" defaultValue={entry?.status ?? ""} className="field">
-            <option value="">Nenhum</option>
-            {STATUSES.map((s) => (
-              <option key={s} value={s}>{STATUS[s].label}</option>
-            ))}
-          </select>
+          <Select id="e-status" name="status" defaultValue={entry?.status ?? ""} groups={[{ options: [{ value: "", label: "Nenhum" }, ...STATUS_OPTIONS] }]} />
         </div>
         <div>
           <span className="label">Nota</span>
@@ -92,10 +89,7 @@ function EntryForm({ game, entry, onClose }: { game: GameCard; entry: Entry; onC
         </div>
         <div>
           <label htmlFor="e-platform" className="label">Plataforma</label>
-          <select id="e-platform" name="platform" defaultValue={entry?.platform ?? ""} className="field">
-            <option value="">Não informar</option>
-            <PlatformOptions game={game.platforms} current={entry?.platform} />
-          </select>
+          <PlatformSelect id="e-platform" name="platform" game={game} empty="Não informar" current={entry?.platform} defaultValue={entry?.platform ?? ""} />
         </div>
         <div>
           <label htmlFor="e-start" className="label">Começou em</label>

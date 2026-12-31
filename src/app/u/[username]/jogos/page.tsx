@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { LibrarySearch } from "@/components/game-search";
 import { ManageGames } from "@/components/manage-games";
 import { PlatformIcon } from "@/components/platform-icon";
 import { Poster } from "@/components/poster";
@@ -17,28 +18,35 @@ export default async function LibraryPage({ params, searchParams }: PageProps<"/
   const status = STATUSES.find((s) => STATUS[s].path === first(query.status));
   const sort = LIBRARY_SORTS.find((s) => s.key === first(query.ordem))?.key ?? "recentes";
   const page = toPage(query.pagina);
+  const search = (first(query.q) ?? "").trim().slice(0, 80);
   const [items, stats] = await Promise.all([
-    getLibrary(user.id, { status, sort, limit: SIZE + 1, offset: (page - 1) * SIZE }),
+    getLibrary(user.id, { status, sort, query: search, limit: SIZE + 1, offset: (page - 1) * SIZE }),
     getUserStats(user.id),
   ]);
   const href = (s?: string, o: string = sort, p = 1) => {
-    const qs = new URLSearchParams({ ...(s && { status: s }), ...(o !== "recentes" && { ordem: o }), ...(p > 1 && { pagina: String(p) }) }).toString();
+    const qs = new URLSearchParams({ ...(s && { status: s }), ...(o !== "recentes" && { ordem: o }), ...(search && { q: search }), ...(p > 1 && { pagina: String(p) }) }).toString();
     return `/u/${user.username}/jogos${qs ? `?${qs}` : ""}`;
   };
   const path = status && STATUS[status].path;
   return (
     <div className="mt-6">
       <div className="mb-5 space-y-2 border-b border-line pb-3">
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <LibrarySearch
+            key={`${status}|${sort}`}
+            path={`/u/${user.username}/jogos`}
+            params={{ ...(path && { status: path }), ...(sort !== "recentes" && { ordem: sort }) }}
+            defaultValue={search}
+          />
+          {viewer?.id === user.id && <ManageGames />}
+        </div>
         <Pills
           items={[
             { href: href(), label: `Todos ${stats.total}`, active: !status },
             ...STATUSES.map((s) => ({ href: href(STATUS[s].path), label: `${STATUS[s].label} ${stats.byStatus[s]}`, active: s === status })),
           ]}
         />
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <Pills items={LIBRARY_SORTS.map((s) => ({ href: href(path, s.key), label: s.label, active: s.key === sort }))} />
-          {viewer?.id === user.id && <ManageGames className="btn h-8" />}
-        </div>
+        <Pills items={LIBRARY_SORTS.map((s) => ({ href: href(path, s.key), label: s.label, active: s.key === sort }))} />
       </div>
       {items.length ? (
         <ul className="poster-grid">
@@ -57,7 +65,7 @@ export default async function LibraryPage({ params, searchParams }: PageProps<"/
           ))}
         </ul>
       ) : (
-        <Empty>{status ? `Nenhum jogo em “${STATUS[status].label}”.` : "Nenhum jogo na conta ainda."}</Empty>
+        <Empty>{search ? `Nenhum jogo com “${search}”${status ? ` em “${STATUS[status].label}”` : ""}.` : status ? `Nenhum jogo em “${STATUS[status].label}”.` : "Nenhum jogo na conta ainda."}</Empty>
       )}
       <Pager page={page} hasNext={items.length > SIZE} href={(p) => href(path, sort, p)} />
     </div>

@@ -1,9 +1,9 @@
 "use client";
 
-import { ListChecks, X } from "lucide-react";
+import { ListChecks, Trash2, X } from "lucide-react";
 import { useEffect, useState, useTransition } from "react";
 import { formatHours, type GameCard, normalize, plural } from "@/lib/shared";
-import { removeGames, showGames } from "@/server/actions";
+import { clearGames, removeGames, showGames } from "@/server/actions";
 import type { ManagedGame } from "@/server/achievements";
 import { Cover } from "./cover";
 import { Dialog } from "./dialog";
@@ -27,6 +27,60 @@ export function ManageGames({ className = "btn" }: { className?: string }) {
       <button type="button" className={className} onClick={() => setOpen(true)}><ListChecks aria-hidden className="size-4" /> Gerenciar jogos</button>
       {open && <Dialog title="Gerenciar jogos" onClose={() => setOpen(false)}><Manager /></Dialog>}
     </>
+  );
+}
+
+/** Esvazia a conta de uma vez, com as escolhas do que vai junto. */
+export function ClearGames({ steam }: { steam: boolean }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" className="btn btn-red" onClick={() => setOpen(true)}><Trash2 aria-hidden className="size-4" /> Limpar todos os jogos</button>
+      {open && <Dialog title="Limpar todos os jogos?" onClose={() => setOpen(false)}><ClearForm steam={steam} onClose={() => setOpen(false)} /></Dialog>}
+    </>
+  );
+}
+
+function ClearForm({ steam, onClose }: { steam: boolean; onClose: () => void }) {
+  const app = useApp();
+  const [logs, setLogs] = useState(false);
+  const [reimport, setReimport] = useState(false);
+  const [pending, start] = useTransition();
+  const option = "flex items-start gap-3 rounded-md border border-line p-3 text-[15px]";
+  return (
+    <div className="space-y-4">
+      <p className="text-[15px]">
+        Todos os jogos saem da sua conta, com status, notas, horas, datas, curtidas, conquistas, favoritos e banner. <strong className="text-ink">Não dá para desfazer.</strong> Suas listas e amigos continuam.
+      </p>
+      <label className={option}>
+        <input type="checkbox" checked={logs} onChange={(e) => setLogs(e.target.checked)} className="mt-1 size-4 shrink-0 accent-(--c-green)" />
+        <span><span className="block text-ink">Apagar também o diário e as reviews</span>Sem marcar, eles continuam no seu perfil.</span>
+      </label>
+      {steam && (
+        <label className={option}>
+          <input type="checkbox" checked={reimport} onChange={(e) => setReimport(e.target.checked)} className="mt-1 size-4 shrink-0 accent-(--c-green)" />
+          <span><span className="block text-ink">Trazer os jogos da Steam de novo</span>Sem marcar, os que já foram importados ficam em Gerenciar jogos, na aba Escondidos.</span>
+        </label>
+      )}
+      <div className="flex justify-end gap-2">
+        <button type="button" className="btn" disabled={pending} onClick={onClose}>Cancelar</button>
+        <button
+          type="button"
+          className="btn btn-red"
+          disabled={pending}
+          onClick={() =>
+            start(async () => {
+              if (!(await report(clearGames({ logs, reimport }), "Sua conta está sem jogos."))) return;
+              await app.reload();
+              onClose();
+              if (reimport) void runSync().catch(() => {}).then(() => app.reload());
+            })
+          }
+        >
+          {pending ? "Limpando…" : "Limpar tudo"}
+        </button>
+      </div>
+    </div>
   );
 }
 

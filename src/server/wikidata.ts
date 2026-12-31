@@ -153,6 +153,54 @@ async function readGames(items: string): Promise<WikidataGame[]> {
   });
 }
 
+type SteamGame = { id: number; appid: number; name: string; releaseDate: string | null };
+
+/** Plataformas de jogos da Steam, por id local. Procura pelo id da Steam e, na falta, pelo nome exato. */
+export async function wikidataPlatforms(wanted: SteamGame[]): Promise<Map<number, string[]>> {
+  const FACTS = `VALUES ?k { wdt:P400 wdt:P577 rdfs:label } ?g ?k ?v FILTER(!ISLITERAL(?v) || LANG(?v) IN ("", "en", "mul"))`;
+  type Item = { platforms: string[]; names: string[]; years: number[] };
+  const read = async (items: string) => {
+    const byGame = new Map<number, Item[]>();
+    for (const [n, rows] of Map.groupBy(await sparql(`SELECT ?n ?g ?k ?v WHERE { ${IN_ORDER} ${items} ${FACTS} }`), (r) => Number(r.n!.value))) {
+      const items = [...Map.groupBy(rows, (r) => r.g!.value).values()].map((facts) => {
+        const get = (key: string) => facts.filter((r) => lastPart(r.k!.value).endsWith(key)).map((r) => r.v!.value);
+        const ids = new Set(get("P400").map(itemId));
+        return {
+          platforms: PLATFORMS.filter((p) => p.wikidata.some((q) => ids.has(q))).map((p) => p.label),
+          names: get("label").map(normalize),
+          years: get("P577").map((d) => Number(d.slice(0, 4))),
+        };
+      });
+      byGame.set(n, items);
+    }
+    return byGame;
+  };
+  const sameTime = (g: SteamGame, item: Item) => !g.releaseDate || item.years.some((y) => Math.abs(y - Number(g.releaseDate!.slice(0, 4))) <= 1);
+  const found = new Map<number, string[]>();
+  const keep = (g: SteamGame, items: Item[]) => {
+    const platforms = [...new Set(items.flatMap((i) => i.platforms))];
+    if (platforms.length) found.set(g.id, platforms);
+  };
+
+  const byId = await read(`VALUES (?n ?s) { ${wanted.map((g) => `(${g.id} "${g.appid}")`).join(" ")} } ?g wdt:P1733 ?s.`);
+  // O id sozinho não basta: às vezes ele aponta para uma remasterização bem posterior.
+  for (const g of wanted) keep(g, (byId.get(g.id) ?? []).filter((i) => i.names.includes(normalize(g.name)) || sameTime(g, i)));
+
+  const rest = wanted.filter((g) => !found.has(g.id));
+  if (rest.length) {
+    const names = rest.flatMap((g) => ["en", "mul"].map((lang) => `(${g.id} ${quoted(g.name)}@${lang})`)).join(" ");
+    const byName = await read(
+      `VALUES (?n ?name) { ${names} } ?g rdfs:label ?name. VALUES ?type { wd:Q7889 wd:Q4393107 wd:Q65963104 wd:Q16070115 } ?g wdt:P31 ?type.`,
+    );
+    for (const g of rest) {
+      const items = byName.get(g.id) ?? [];
+      // Com mais de um jogo do mesmo nome, só vale o da mesma época.
+      keep(g, items.length > 1 ? items.filter((i) => g.releaseDate && sameTime(g, i)) : items);
+    }
+  }
+  return found;
+}
+
 export async function searchWikidata({ query, genre, platform, company, page }: BrowseParams, limit: number): Promise<WikidataGame[]> {
   const filters = [IS_GAME];
   if (query) {

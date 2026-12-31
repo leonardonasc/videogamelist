@@ -9,6 +9,7 @@ import { saveList } from "@/server/actions";
 import { Cover } from "./cover";
 import { GamePicker } from "./game-picker";
 import { report, useApp } from "./providers";
+import { Select } from "./select";
 
 type Item = { game: GameCard; note: string };
 export type ListDraft = { id?: number; title: string; description: string; ranked: boolean; isPublic: boolean; items: Item[] };
@@ -63,10 +64,12 @@ export function ListEditor({ initial }: { initial: ListDraft }) {
           </div>
           <div>
             <label htmlFor="l-visibility" className="label">Quem pode ver</label>
-            <select id="l-visibility" name="visibility" defaultValue={initial.isPublic ? "public" : "private"} className="field">
-              <option value="public">Todo mundo</option>
-              <option value="private">Só eu</option>
-            </select>
+            <Select
+              id="l-visibility"
+              name="visibility"
+              defaultValue={initial.isPublic ? "public" : "private"}
+              groups={[{ options: [{ value: "public", label: "Todo mundo" }, { value: "private", label: "Só eu" }] }]}
+            />
           </div>
           <label className="flex items-center gap-2 text-[15px]">
             <input type="checkbox" checked={ranked} onChange={(e) => setRanked(e.target.checked)} className="size-4 accent-[#00812f]" />

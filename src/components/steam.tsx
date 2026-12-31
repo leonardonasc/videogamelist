@@ -1,5 +1,6 @@
 "use client";
 
+import { ExternalLink, Eye } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -55,6 +56,8 @@ export function SteamAutoSync() {
     if (!stale || tried.current) return;
     tried.current = true;
     void runSync()
+      // Mesmo sem conseguir ler as conquistas, os jogos e as horas já entraram.
+      .catch(() => {})
       .then(() => reload())
       .then(() => router.refresh())
       .catch(() => {});
@@ -71,6 +74,25 @@ const MESSAGES: Record<string, string> = {
   falhou: "A Steam não confirmou o login. Tente conectar de novo.",
   desligada: "A conexão com a Steam ainda não foi configurada neste site.",
 };
+
+/** Com o perfil fechado, a pessoa conecta e as conquistas não aparecem: melhor avisar antes. */
+function PrivacyNotice() {
+  return (
+    <div role="note" className="mt-4 flex gap-3 rounded-md border border-orange bg-orange/10 p-4">
+      <Eye aria-hidden className="mt-0.5 size-5 shrink-0 text-orange" />
+      <div className="min-w-0 text-[15px]">
+        <p className="font-semibold text-ink">Deixe seu perfil da Steam público</p>
+        <p className="mt-1">Sem isso, a Steam não libera suas conquistas e seus jogos podem não aparecer.</p>
+        <ol className="mt-2 list-decimal space-y-1 pl-5">
+          <li>Abra a privacidade da Steam.</li>
+          <li>Coloque <strong className="text-ink">Meu perfil</strong> e <strong className="text-ink">Detalhes dos jogos</strong> como <strong className="text-ink">Público</strong>.</li>
+          <li>Volte aqui e conecte ou sincronize.</li>
+        </ol>
+        <a href={STEAM_PRIVACY} target="_blank" rel="noreferrer" className="btn mt-3">Abrir privacidade da Steam <ExternalLink aria-hidden className="size-4" /></a>
+      </div>
+    </div>
+  );
+}
 
 export function SteamPanel({ account, unread = 0, enabled, result }: { account: Account | null; /** Jogos com conquistas por ler. */ unread?: number; enabled: boolean; result?: string }) {
   const app = useApp();
@@ -92,8 +114,11 @@ export function SteamPanel({ account, unread = 0, enabled, result }: { account: 
           Traga da Steam as horas e as conquistas dos jogos que você já jogou. O login é feito na página da Steam: sua senha não passa por aqui.
         </p>
         {enabled ? (
-          // Link comum: o destino é um redirecionamento para fora do site.
-          <a href="/api/steam/entrar" className="btn btn-green mt-4">Conectar com a Steam</a>
+          <>
+            <PrivacyNotice />
+            {/* Link comum: o destino é um redirecionamento para fora do site. */}
+            <a href="/api/steam/entrar" className="btn btn-green mt-4">Conectar com a Steam</a>
+          </>
         ) : (
           <p className="mt-4 text-sm text-mute">
             {MESSAGES.desligada}
@@ -152,7 +177,9 @@ export function SteamPanel({ account, unread = 0, enabled, result }: { account: 
           <button type="button" disabled={busy} onClick={() => void unlink()} className="px-2 text-sm text-mute hover:text-red">Desconectar</button>
         </div>
       </div>
-      {error && !busy && <p role="alert" className="mt-3 text-[15px] text-orange">{error} <a href={STEAM_PRIVACY} target="_blank" rel="noreferrer" className="link underline underline-offset-4">Abrir privacidade da Steam</a></p>}
+      {error && !busy && <p role="alert" className="mt-3 text-[15px] text-orange">{error}</p>}
+      {/* Some quando as conquistas já foram lidas: aí a privacidade está certa. */}
+      {!busy && !pending && (error || unread > 0 || !account.syncedAt) && <PrivacyNotice />}
     </div>
   );
 }

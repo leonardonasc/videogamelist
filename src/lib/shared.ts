@@ -111,6 +111,9 @@ export const PLATFORM_GROUPS = [...new Set(PLATFORMS.map((p) => p.group))].map((
   platforms: PLATFORMS.filter((p) => p.group === name),
 }));
 
+/** Plataformas que a pessoa pode escolher em um jogo. Sem nenhuma no catálogo, valem todas. */
+export const platformChoices = (game: string[]) => (game.length ? game : PLATFORMS.map((p) => p.label));
+
 export const SORTS = [
   { key: "populares", label: "Populares" },
   { key: "melhores", label: "Mais bem avaliados" },

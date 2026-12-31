@@ -36,6 +36,8 @@ Escolha a fonte antes de ter dados reais: o mesmo jogo vindo do IGDB e do catál
 As páginas dos jogos mostram as conquistas da Steam sem configurar nada. Para cada pessoa poder ligar a própria conta em Configurações, preencha `STEAM_API_KEY` com a chave grátis de <https://steamcommunity.com/dev/apikey>. Em produção, `BETTER_AUTH_URL` precisa ser o endereço público, porque é para lá que a Steam devolve o login.
 
 - Entram os jogos com tempo de jogo, com as horas e as conquistas. O perfil da Steam precisa ter “Detalhes dos jogos” público.
+- A plataforma entra sozinha (Windows, macOS ou Linux) quando está vazia e as horas são as da Steam.
+- A Steam só conhece PC: os consoles de cada jogo vêm do Wikidata, e só dá para escolher plataformas em que o jogo saiu.
 - Horas digitadas à mão não são trocadas, e um jogo tirado da conta não volta (dá para trazer de volta em Gerenciar jogos).
 - Jogos privados na Steam: a API não diz quais são. O site esconde os que ela deixa de listar e os que negam as conquistas quando o resto do perfil é público. O que escapar pode ser removido à mão. A biblioteca de quem criou a chave aparentemente vem inteira, mesmo com o perfil privado.
 - A leitura se repete sozinha depois de 6 horas, enquanto a pessoa usa o site, e só confere as conquistas do que foi jogado desde a última vez.

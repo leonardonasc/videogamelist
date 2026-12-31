@@ -22,7 +22,7 @@ import {
   unlocks,
   user,
 } from "@/db/schema";
-import { MAX_FAVORITES, STATUSES } from "@/lib/shared";
+import { MAX_FAVORITES, platformChoices, STATUSES } from "@/lib/shared";
 import { getViewer, type Viewer } from "./auth";
 import { bannerImages } from "./queries";
 import { onlyImported, toHours } from "./steam";
@@ -84,6 +84,13 @@ async function notify(tx: Tx, values: typeof notifications.$inferInsert) {
   if (values.userId !== values.actorId) await tx.insert(notifications).values(values);
 }
 
+/** Só dá para ter jogado onde o jogo saiu. O que já estava salvo continua valendo. */
+async function checkPlatform(tx: Tx, gameId: number, platform: string | null | undefined, before: string | null | undefined) {
+  if (!platform || platform === before) return;
+  const [game] = await tx.select({ platforms: games.platforms }).from(games).where(eq(games.id, gameId));
+  if (game && !platformChoices(game.platforms).includes(platform)) throw new UserError(`Este jogo não saiu para ${platform}.`);
+}
+
 /* ---------- biblioteca ---------- */
 
 const entryPatch = z.object({
@@ -105,6 +112,7 @@ export async function setEntry(input: z.input<typeof entryPatch>) {
     await db.transaction(async (tx) => {
       const mine = and(eq(entries.userId, viewer.id), eq(entries.gameId, gameId));
       const [before] = await tx.select().from(entries).where(mine).for("update");
+      await checkPlatform(tx, gameId, patch.platform, before?.platform);
       const statusChanged = patch.status !== undefined && patch.status !== (before?.status ?? null);
 
       if (statusChanged && today) {
@@ -167,6 +175,40 @@ export async function removeGames(input: number[]) {
   });
 }
 
+const clearInput = z.object({
+  /** Apaga também o diário e as reviews. */
+  logs: z.boolean(),
+  /** Deixa a Steam trazer os jogos de novo, como na primeira conexão. */
+  reimport: z.boolean(),
+});
+
+/** Esvazia a coleção de uma vez. Listas e amizades não mudam. */
+export async function clearGames(input: z.input<typeof clearInput>) {
+  return act(clearInput, input, async (options, viewer) => {
+    const touched = await db.transaction(async (tx) => {
+      await tx.select({ id: user.id }).from(user).where(eq(user.id, viewer.id)).for("update");
+      const gone = await tx.delete(entries).where(eq(entries.userId, viewer.id)).returning({ gameId: entries.gameId });
+      await tx.delete(favorites).where(eq(favorites.userId, viewer.id));
+      await tx.delete(activities).where(and(eq(activities.userId, viewer.id), eq(activities.type, "status")));
+      // As atividades, curtidas e comentários de cada registro saem junto com ele.
+      if (options.logs) gone.push(...(await tx.delete(logs).where(eq(logs.userId, viewer.id)).returning({ gameId: logs.gameId })));
+      await tx.update(user).set({ bannerGameId: null, bannerUrl: null }).where(eq(user.id, viewer.id));
+      await tx.delete(unlocks).where(eq(unlocks.userId, viewer.id));
+      if (options.reimport) {
+        // O que a pessoa já tinha escondido um por um continua escondido.
+        await tx.delete(steamGames).where(and(eq(steamGames.userId, viewer.id), ne(steamGames.visibility, "hidden")));
+        await tx.update(steamAccounts).set({ syncedAt: null }).where(eq(steamAccounts.userId, viewer.id));
+      } else {
+        await tx.update(steamGames).set({ visibility: "hidden", unlocked: 0, total: 0, checkedAt: null }).where(eq(steamGames.userId, viewer.id));
+      }
+      return new Set(gone.map((g) => g.gameId));
+    });
+    for (const gameId of touched) updateTag(`game-stats:${gameId}`);
+    updateTag(`user-stats:${viewer.id}`);
+    touchProfile(viewer);
+  });
+}
+
 const isHidden = inArray(steamGames.visibility, ["hidden", "private"]);
 
 /** Traz de volta jogos da Steam que estavam escondidos. As conquistas vêm na próxima sincronização. */
@@ -192,10 +234,16 @@ export async function showGames(input: number[]) {
 
 /** Quem dá status, nota ou registra um jogo escondido quer vê-lo de novo. */
 async function showAgain(tx: Tx, viewer: Viewer, gameId: number) {
-  await tx
+  const [back] = await tx
     .update(steamGames)
     .set({ visibility: "shown", checkedAt: null })
-    .where(and(eq(steamGames.userId, viewer.id), eq(steamGames.gameId, gameId), isHidden));
+    .where(and(eq(steamGames.userId, viewer.id), eq(steamGames.gameId, gameId), isHidden))
+    .returning({ minutes: steamGames.minutes });
+  if (!back) return;
+  await tx
+    .update(entries)
+    .set({ hours: toHours(back.minutes) })
+    .where(and(eq(entries.userId, viewer.id), eq(entries.gameId, gameId), isNull(entries.hours)));
 }
 
 const favoriteIds = z
@@ -243,6 +291,10 @@ export async function saveLog(input: z.input<typeof logInput>): Promise<Result<{
           .returning({ id: logs.id });
         if (!updated) throw new UserError("Este registro não existe mais.");
         return updated.id;
+      }
+      if (platform) {
+        const [mine] = await tx.select({ platform: entries.platform }).from(entries).where(and(eq(entries.userId, viewer.id), eq(entries.gameId, gameId)));
+        await checkPlatform(tx, gameId, platform, mine?.platform);
       }
       const [created] = await tx.insert(logs).values({ ...values, gameId, userId: viewer.id }).returning({ id: logs.id });
       const entry = {

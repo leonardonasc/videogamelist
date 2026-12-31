@@ -92,7 +92,7 @@ export function useGameMenu(game: GameCard): MenuEntry[] {
             void app.updateEntry(game.id, { platform: entry.platform === name ? null : name }, entry.platform === name ? "Plataforma removida." : "Plataforma salva."),
         })),
         "separator" as const,
-        { label: "Outra plataforma…", onSelect: () => app.openEntry(game) },
+        { label: "Ver todas as deste jogo…", onSelect: () => app.openEntry(game) },
       ],
     },
     { label: "Curtir", icon: Heart, checked: entry.liked, onSelect: () => void app.updateEntry(game.id, { liked: !entry.liked }) },

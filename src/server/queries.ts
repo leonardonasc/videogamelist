@@ -2,7 +2,6 @@ import "server-only";
 import { and, asc, avg, count, desc, eq, gte, ilike, inArray, isNotNull, isNull, lt, ne, or, type SQL, sql, sum } from "drizzle-orm";
 import { alias, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { cacheLife, cacheTag } from "next/cache";
-import { cache } from "react";
 import { db } from "@/db";
 import {
   activities,
@@ -30,15 +29,22 @@ const escapeLike = (s: string) => s.replace(/[\\%_]/g, "\\$&");
 
 /* ---------- pessoas ---------- */
 
-export const getUser = cache(async (username: string) => {
+export async function getUser(username: string) {
+  "use cache";
+  cacheLife("minutes");
+  cacheTag(`user:${username.toLowerCase()}`);
   const [found] = await db
     .select({ ...userCard, bio: user.bio, location: user.location, website: user.website, createdAt: user.createdAt })
     .from(user)
     .where(eq(user.username, username.toLowerCase()));
+  if (!found) cacheLife("seconds");
   return found ?? null;
-});
+}
 
-export const getFriendIds = cache(async (userId: string): Promise<string[]> => {
+export async function getFriendIds(userId: string): Promise<string[]> {
+  "use cache";
+  cacheLife("minutes");
+  cacheTag(`friends:${userId}`);
   const rows = await db
     .select({ a: friendships.requesterId, b: friendships.addresseeId })
     .from(friendships)
@@ -49,7 +55,7 @@ export const getFriendIds = cache(async (userId: string): Promise<string[]> => {
       ),
     );
   return rows.map((r) => (r.a === userId ? r.b : r.a));
-});
+}
 
 export async function getUsers(ids: string[]): Promise<UserCard[]> {
   if (!ids.length) return [];
@@ -418,7 +424,7 @@ export async function getLibrary(
     horas: sql`${entries.hours} desc nulls last`,
   }[opts.sort ?? ""];
   return db
-    .select({ game: gameCard, status: entries.status, rating: entries.rating, liked: entries.liked, hours: entries.hours })
+    .select({ game: gameCard, status: entries.status, rating: entries.rating, liked: entries.liked, hours: entries.hours, platform: entries.platform })
     .from(entries)
     .innerJoin(games, eq(games.id, entries.gameId))
     .where(
@@ -447,7 +453,7 @@ export async function getFavorites(userId: string) {
 export async function getMyLibrary(userId: string) {
   const [entryRows, favoriteRows, listRows, unread, friends] = await Promise.all([
     db
-      .select({ gameId: entries.gameId, status: entries.status, rating: entries.rating, liked: entries.liked })
+      .select({ gameId: entries.gameId, status: entries.status, rating: entries.rating, liked: entries.liked, platform: entries.platform })
       .from(entries)
       .where(eq(entries.userId, userId)),
     db.select({ gameId: favorites.gameId }).from(favorites).where(eq(favorites.userId, userId)).orderBy(asc(favorites.position)),

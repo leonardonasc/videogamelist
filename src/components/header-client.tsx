@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { authClient } from "@/lib/auth-client";
-import type { GameCard } from "@/lib/shared";
+import { companyHref, type GameCard } from "@/lib/shared";
 import type { Viewer } from "@/server/auth";
 import { Dialog } from "./dialog";
 import { GamePicker } from "./game-picker";
@@ -85,6 +85,8 @@ export function SearchBox() {
         <Dialog title="Buscar jogos" onClose={() => setOpen(false)}>
           <GamePicker
             autoFocus
+            actions
+            onPickCompany={(name) => go(companyHref(name))}
             onPick={(game: GameCard) => go(`/jogo/${game.slug}`)}
             onSubmit={(query) => go(`/jogos?q=${encodeURIComponent(query)}`)}
           />
@@ -155,7 +157,7 @@ export function NavLinks({ viewer }: { viewer: Viewer | null }) {
           key={href}
           href={href}
           aria-current={within(href) ? "page" : undefined}
-          className={`flex items-center border-b-2 px-3 pt-0.5 text-[15px] font-medium ${within(href) ? "border-green text-ink" : "border-transparent text-text hover:text-ink"}`}
+          className={`flex items-center border-b-2 px-3 pt-0.5 text-[15px] font-medium ${within(href) ? "border-accent text-ink" : "border-transparent text-text hover:text-ink"}`}
         >
           {label}
         </Link>
@@ -175,7 +177,7 @@ export function TabBar({ viewer }: { viewer: Viewer | null }) {
           key={href}
           href={href}
           aria-current={within(href) ? "page" : undefined}
-          className={`flex h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs ${within(href) ? "font-semibold text-green" : "text-text"}`}
+          className={`flex h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs ${within(href) ? "font-semibold text-accent" : "text-text"}`}
         >
           <Icon className="size-5" />
           {label}

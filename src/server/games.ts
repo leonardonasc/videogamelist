@@ -1,12 +1,12 @@
 import "server-only";
-import { eq, sql } from "drizzle-orm";
+import { arrayContains, eq, or, sql } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
 import { db } from "@/db";
 import { type Game, games } from "@/db/schema";
-import type { GameCard } from "@/lib/shared";
-import { type BrowseParams, type ExternalGame, provider, providerFor } from "./providers";
-
-const STALE_AFTER = 7 * 24 * 60 * 60 * 1000;
+import { type GameCard, normalize } from "@/lib/shared";
+import { type BrowseParams, type ExternalGame } from "./external";
+import { fetchGame, provider, STALE_AFTER } from "./providers";
+import { wikidataSummary } from "./wikidata";
 
 export const gameCard = {
   id: games.id,
@@ -14,56 +14,157 @@ export const gameCard = {
   name: games.name,
   coverUrl: games.coverUrl,
   releaseDate: games.releaseDate,
+  platforms: games.platforms,
 };
+export const toCard = ({ id, slug, name, coverUrl, releaseDate, platforms }: Game): GameCard => ({ id, slug, name, coverUrl, releaseDate, platforms });
 
-/** Grava (ou atualiza) os jogos vindos da API e devolve na mesma ordem, já com id local. */
+const escapeLike = (s: string) => s.replace(/[\\%_]/g, "\\$&");
+const excluded = (column: string) => sql.raw(`excluded.${column}`);
+
+/** Grava os jogos que vieram da API e devolve todos na mesma ordem, já com id local. */
 async function saveGames(external: ExternalGame[]): Promise<GameCard[]> {
-  const unique = [...new Map(external.map((g) => [g.externalId, g])).values()];
-  if (!unique.length) return [];
-  const excluded = (column: string) => sql.raw(`excluded.${column}`);
-  const rows = await db
-    .insert(games)
-    // Ordem fixa evita deadlock entre buscas simultâneas que gravam os mesmos jogos.
-    .values([...unique].sort((a, b) => a.externalId - b.externalId))
-    .onConflictDoUpdate({
-      target: [games.source, games.externalId],
-      // O slug não muda, para não quebrar links já compartilhados.
-      set: {
-        name: excluded("name"),
-        summary: excluded("summary"),
-        releaseDate: excluded("release_date"),
-        coverUrl: excluded("cover_url"),
-        backdropUrl: excluded("backdrop_url"),
-        genres: excluded("genres"),
-        platforms: excluded("platforms"),
-        developers: excluded("developers"),
-        publishers: excluded("publishers"),
-        screenshots: excluded("screenshots"),
-        externalScore: excluded("external_score"),
-        fetchedAt: sql`now()`,
-      },
-    })
-    .returning({ ...gameCard, externalId: games.externalId });
-  const byExternal = new Map(rows.map(({ externalId, ...card }) => [externalId, card]));
-  return unique.flatMap((g) => byExternal.get(g.externalId) ?? []);
+  const key = (g: { source: string; externalId: number }) => `${g.source}:${g.externalId}`;
+  const cards = new Map<string, GameCard>();
+  const fresh = new Map<string, ExternalGame>();
+  for (const g of external) {
+    if (g.id) cards.set(key(g), toCard(g as Game));
+    else fresh.set(key(g), g);
+  }
+  if (fresh.size) {
+    const rows = await db
+      .insert(games)
+      // Ordem fixa evita deadlock entre buscas simultâneas que gravam os mesmos jogos.
+      .values([...fresh.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, g]) => g))
+      .onConflictDoUpdate({
+        target: [games.source, games.externalId],
+        // O slug não muda, para não quebrar links já compartilhados.
+        set: {
+          name: excluded("name"),
+          summary: sql`coalesce(excluded.summary, ${games.summary})`,
+          releaseDate: excluded("release_date"),
+          coverUrl: sql`coalesce(excluded.cover_url, ${games.coverUrl})`,
+          backdropUrl: excluded("backdrop_url"),
+          genres: excluded("genres"),
+          // A Steam só conhece PC: os consoles somados pelo Wikidata não podem se perder.
+          platforms: sql`case when excluded.source = 'steam' then array(
+            select p from unnest(${games.platforms} || excluded.platforms) with ordinality as t(p, n) group by p order by min(n)
+          ) else excluded.platforms end`,
+          developers: excluded("developers"),
+          publishers: excluded("publishers"),
+          screenshots: excluded("screenshots"),
+          externalScore: excluded("external_score"),
+          fetchedAt: excluded("fetched_at"),
+        },
+      })
+      .returning({ ...gameCard, source: games.source, externalId: games.externalId });
+    for (const { source, externalId, ...card } of rows) cards.set(key({ source, externalId }), card);
+  }
+  return [...new Set(external.map(key))].flatMap((k) => cards.get(k) ?? []);
 }
 
-async function browseCached(params: BrowseParams, limit?: number): Promise<GameCard[]> {
+type Browsed = { games: GameCard[]; more: boolean; partial?: boolean };
+
+async function browseCached(params: BrowseParams, limit?: number): Promise<Browsed> {
   "use cache";
   cacheLife("hours");
   cacheTag("catalog");
-  return saveGames(await provider.browse(params, limit));
+  const { games, more, partial } = await provider.browse(params, limit);
+  if (partial) cacheLife("minutes");
+  return { games: await saveGames(games), more, partial };
 }
 
 /** Consulta o catálogo. `error` indica que a API falhou, o que é diferente de não achar nada. */
-export async function browseGames(params: BrowseParams, limit?: number): Promise<{ games: GameCard[]; error: boolean }> {
+export async function browseGames(params: BrowseParams, limit?: number): Promise<Browsed & { error: boolean }> {
   try {
-    return { games: await browseCached(params, limit), error: false };
+    const result = await browseCached(params, limit);
+    // Vazio com uma fonte fora do ar não significa que o jogo não existe.
+    return { ...result, error: !!result.partial && !result.games.length };
   } catch (e) {
     console.error("[catálogo]", e instanceof Error ? e.message : e);
-    return { games: [], error: true };
+    return { games: [], more: false, error: true };
   }
 }
+
+async function quickCached(query: string, limit: number): Promise<GameCard[]> {
+  "use cache";
+  cacheLife("hours");
+  cacheTag("catalog");
+  return saveGames((await provider.quick?.(query, limit)) ?? []);
+}
+
+/** A parte mais rápida do catálogo externo. Se falhar, a busca completa é que avisa. */
+export const quickGames = (query: string, limit: number) => quickCached(query, limit).catch(() => []);
+
+/** Jogos já conhecidos com esse nome: responde na hora, enquanto o catálogo externo é consultado. */
+export async function searchKnownGames(query: string, limit = 8): Promise<GameCard[]> {
+  const term = escapeLike(query);
+  return db
+    .select(gameCard)
+    .from(games)
+    .where(sql`${games.name} ilike ${`%${term}%`}`)
+    .orderBy(sql`${games.name} ilike ${term} desc`, sql`${games.name} ilike ${`${term}%`} desc`, sql`length(${games.name})`)
+    .limit(limit);
+}
+
+/* ---------- empresas ---------- */
+
+/** Jogos já conhecidos que a empresa fez ou publicou. */
+export async function getKnownCompanyGames(name: string): Promise<GameCard[]> {
+  return db
+    .select(gameCard)
+    .from(games)
+    .where(or(arrayContains(games.developers, [name]), arrayContains(games.publishers, [name])))
+    .orderBy(sql`${games.releaseDate} desc nulls last`)
+    .limit(60);
+}
+
+async function companiesCached(query: string): Promise<string[]> {
+  "use cache";
+  cacheLife("hours");
+  cacheTag("catalog");
+  return provider.companies(query);
+}
+
+export async function searchCompanies(query: string, limit = 8): Promise<string[]> {
+  const company = sql<string>`unnest(${games.developers} || ${games.publishers})`.as("company");
+  const all = db.selectDistinct({ company }).from(games).as("companies");
+  const [known, external] = await Promise.all([
+    db.select({ name: all.company }).from(all).where(sql`${all.company} ilike ${`%${escapeLike(query)}%`}`).limit(30),
+    companiesCached(query).catch((e) => {
+      console.error("[empresas]", e instanceof Error ? e.message : e);
+      return [];
+    }),
+  ]);
+  const wanted = normalize(query);
+  const names = new Map<string, string>();
+  for (const name of [...external, ...known.map((k) => k.name)]) {
+    // As APIs também casam por apelido e país; aqui só interessa o nome.
+    if (normalize(name).includes(wanted) && !names.has(normalize(name))) names.set(normalize(name), name);
+  }
+  const rank = (n: string) => (n === wanted ? 0 : n.startsWith(wanted) ? 1 : 2);
+  return [...names]
+    .sort(([a], [b]) => rank(a) - rank(b) || a.length - b.length)
+    .slice(0, limit)
+    .map(([, name]) => name);
+}
+
+/* ---------- página do jogo ---------- */
+
+/** O Wikidata não tem resumo: ele vem da Wikipédia na primeira visita e fica gravado. */
+export async function getWikiSummary(gameId: number, externalId: number): Promise<string | null> {
+  "use cache";
+  cacheLife("days");
+  try {
+    const summary = await wikidataSummary(externalId);
+    if (summary) await db.update(games).set({ summary }).where(eq(games.id, gameId));
+    return summary;
+  } catch (e) {
+    cacheLife("minutes");
+    console.error("[resumo]", e instanceof Error ? e.message : e);
+    return null;
+  }
+}
+
 
 export async function getGame(slug: string): Promise<Game | null> {
   "use cache";
@@ -75,9 +176,10 @@ export async function getGame(slug: string): Promise<Game | null> {
   }
   if (Date.now() - game.fetchedAt.getTime() < STALE_AFTER) return game;
   try {
-    const fresh = await providerFor(game.source).get(game.externalId);
+    const fresh = await fetchGame(game.source, game.externalId);
     if (fresh) {
       await saveGames([fresh]);
+      if (fresh.fetchedAt?.getTime() === 0) cacheLife("minutes");
       const [updated] = await db.select().from(games).where(eq(games.id, game.id));
       return updated ?? game;
     }

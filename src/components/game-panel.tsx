@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type GameCard, STATUS, STATUSES } from "@/lib/shared";
 import { MenuButton } from "./menu";
+import { PlatformOptions } from "./platform";
 import { useApp } from "./providers";
 import { StarInput } from "./star-input";
 
@@ -73,6 +74,19 @@ export function GamePanel({ game }: { game: GameCard }) {
         <span className="mb-0.5 text-sm">{entry.rating ? "Sua nota" : "Dar nota"}</span>
         <StarInput value={entry.rating} onChange={(rating) => void app.updateEntry(game.id, { rating })} size={32} />
       </div>
+      <label className="flex items-center gap-2 border-t border-line px-3 py-2 text-sm">
+        Joguei no
+        <select
+          aria-label="Plataforma em que joguei"
+          value={entry.platform ?? ""}
+          disabled={!app.library}
+          onChange={(e) => void app.updateEntry(game.id, { platform: e.target.value || null }, "Plataforma salva.")}
+          className="field min-w-0 flex-1 px-2 py-1 text-sm"
+        >
+          <option value="">Escolher…</option>
+          <PlatformOptions game={game.platforms} current={entry.platform} />
+        </select>
+      </label>
       <button type="button" className={row} onClick={() => app.openLog(game)}>
         <PenLine className="size-4" /> Registrar ou avaliar
       </button>

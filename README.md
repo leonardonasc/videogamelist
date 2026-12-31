@@ -22,11 +22,14 @@ Troque `DATABASE_URL` no `.env` pela connection string **pooled** do painel e ro
 
 | Fonte | Quando é usada | Cobertura |
 | --- | --- | --- |
-| IGDB | `IGDB_CLIENT_ID` e `IGDB_CLIENT_SECRET` preenchidos | Todas as plataformas |
-| Steam | Sem as chaves | Só PC; usa endpoints públicos sem garantia de estabilidade |
+| IGDB | `IGDB_CLIENT_ID` e `IGDB_CLIENT_SECRET` preenchidos | Todas as plataformas, com artes, imagens e notas |
+| Steam + Wikidata + Wikipédia | Sem as chaves | PC pela Steam; consoles e arcade pelo Wikidata, com capa e resumo da Wikipédia |
+
+Sem as chaves, jogos de console não têm arte de fundo (a página usa a capa desfocada) nem nota externa, e só podem ser ordenados por popularidade.
+A Wikipédia aceita ~10 chamadas por minuto de quem não se identifica; preencha `CATALOG_CONTACT` com um site ou e-mail seu para um limite maior.
 
 As chaves do IGDB são grátis: crie um app em <https://dev.twitch.tv/console/apps>.
-Escolha a fonte antes de ter dados reais: o mesmo jogo vindo da Steam e do IGDB vira dois registros.
+Escolha a fonte antes de ter dados reais: o mesmo jogo vindo do IGDB e do catálogo sem chave vira dois registros.
 
 ## Comandos
 
@@ -41,7 +44,8 @@ Escolha a fonte antes de ter dados reais: o mesmo jogo vindo da Steam e do IGDB 
 ## Como está organizado
 
 - `src/db`: schema e conexão (Drizzle)
-- `src/server/providers.ts`: IGDB e Steam atrás da mesma interface
+- `src/server/providers.ts`: IGDB e o catálogo sem chave atrás da mesma interface; `wikidata.ts` faz a parte dos consoles
+- `src/server/theme.ts`: cor da página de cada jogo, tirada da arte
 - `src/server/games.ts`: catálogo e cache
 - `src/server/queries.ts`: leituras
 - `src/server/actions.ts`: todas as escritas; cada uma exige login e valida a entrada
@@ -51,6 +55,8 @@ Escolha a fonte antes de ter dados reais: o mesmo jogo vindo da Steam e do IGDB 
 
 1. **Banco**: todo jogo visto fica em `games` e só volta à API depois de 7 dias. Com a API fora, a cópia continua servindo.
 2. **`use cache` do Next**: buscas e páginas do catálogo por horas; estatísticas e destaques por minutos, com invalidação por tag quando alguém altera algo.
-3. **Navegador**: a coleção de quem está logado fica em memória, então os menus abrem sem esperar a rede.
+3. **Sessão**: conferida no banco no máximo uma vez por minuto; sair ou trocar a senha invalida na hora.
+4. **Imagens**: o Next redimensiona e guarda por 31 dias.
+5. **Navegador**: a coleção de quem está logado fica em memória, então os menus abrem sem esperar a rede.
 
 O cache do Next fica na memória de cada instância. Em produção com várias instâncias, troque por `use cache: remote`.

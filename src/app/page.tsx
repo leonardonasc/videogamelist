@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import { Feed } from "@/components/feed";
 import { ListCard } from "@/components/list-card";
 import { Poster } from "@/components/poster";
@@ -27,15 +28,24 @@ async function popularGames(limit: number): Promise<GameCard[]> {
   return [...trending, ...games.filter((g) => !seen.has(g.id))].slice(0, limit);
 }
 
+async function PopularPosters() {
+  const popular = await popularGames(6);
+  return popular.map((game) => <Poster key={game.id} game={game} />);
+}
+
+async function PopularReviews() {
+  const reviews = await getPopularReviews(3);
+  if (!reviews.length) return null;
+  return <Section title="Reviews populares">{reviews.map((r) => <ReviewCard key={r.id} review={r} />)}</Section>;
+}
+
 async function FriendsHome({ viewer, before }: { viewer: Viewer; before?: number }) {
   const friendIds = await getFriendIds(viewer.id);
   const limit = 25;
-  const [feed, latest, playing, popular, reviews] = await Promise.all([
+  const [feed, latest, playing] = await Promise.all([
     getFeed({ userIds: [...friendIds, viewer.id] }, limit + 1, before),
     getFriendsLatest(friendIds, 6),
     getLibrary(viewer.id, { status: "playing", limit: 6 }),
-    popularGames(6),
-    getPopularReviews(3),
   ]);
   // Uma amizade entre duas pessoas do feed gera uma atividade para cada; mostra só a primeira.
   const pairs = new Set<string>();
@@ -95,14 +105,16 @@ async function FriendsHome({ viewer, before }: { viewer: Viewer; before?: number
             )}
           </Section>
           <Section title="Em alta" href="/jogos">
-            <div className="grid grid-cols-3 gap-2">{popular.map((game) => <Poster key={game.id} game={game} />)}</div>
+            <div className="grid grid-cols-3 gap-2">
+              <Suspense fallback={Array.from({ length: 6 }, (_, i) => <div key={i} className="aspect-2/3 rounded-[4px] bg-raised" />)}>
+                <PopularPosters />
+              </Suspense>
+            </div>
           </Section>
         </aside>
       </div>
 
-      {reviews.length > 0 && (
-        <Section title="Reviews populares">{reviews.map((r) => <ReviewCard key={r.id} review={r} />)}</Section>
-      )}
+      <Suspense fallback={null}><PopularReviews /></Suspense>
     </div>
   );
 }

@@ -8,6 +8,7 @@ import {
   Heart,
   ListPlus,
   LogIn,
+  Monitor,
   PenLine,
   Plus,
   SlidersHorizontal,
@@ -17,6 +18,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useState } from "react";
 import { toast } from "sonner";
 import { type GameCard, STATUS, STATUSES, year } from "@/lib/shared";
 import { Cover } from "./cover";
@@ -32,10 +34,22 @@ export async function copyLink(path: string) {
   }
 }
 
+/** Itens que colocam o jogo na conta com um status. */
+export function useStatusItems(game: GameCard) {
+  const app = useApp();
+  const { status } = app.entryOf(game.id);
+  return STATUSES.map((s) => ({
+    label: STATUS[s].label,
+    checked: status === s,
+    onSelect: () => void app.updateEntry(game.id, { status: s }, `${game.name}: ${STATUS[s].label.toLowerCase()}.`),
+  }));
+}
+
 /** Tudo que dá para fazer com um jogo, usado no botão direito e no botão “…”. */
 export function useGameMenu(game: GameCard): MenuEntry[] {
   const app = useApp();
   const router = useRouter();
+  const statusItems = useStatusItems(game);
   const href = `/jogo/${game.slug}`;
   const navigation: MenuEntry[] = [
     { label: "Abrir página do jogo", icon: BookOpen, onSelect: () => router.push(href) },
@@ -52,11 +66,7 @@ export function useGameMenu(game: GameCard): MenuEntry[] {
       label: entry.status ? STATUS[entry.status].label : "Definir status",
       icon: Gamepad2,
       items: [
-        ...STATUSES.map((s) => ({
-          label: STATUS[s].label,
-          checked: entry.status === s,
-          onSelect: () => void app.updateEntry(game.id, { status: s }, `${game.name}: ${STATUS[s].label.toLowerCase()}.`),
-        })),
+        ...statusItems,
         ...(entry.status || entry.rating
           ? (["separator", { label: "Remover da conta", icon: Trash2, danger: true, onSelect: () => void app.removeGame(game) }] as MenuEntry[])
           : []),
@@ -74,6 +84,20 @@ export function useGameMenu(game: GameCard): MenuEntry[] {
         ...(entry.rating
           ? (["separator", { label: "Tirar nota", icon: Trash2, onSelect: () => void app.updateEntry(game.id, { rating: null }, "Nota removida.") }] as MenuEntry[])
           : []),
+      ],
+    },
+    {
+      label: entry.platform ? `Joguei no ${entry.platform}` : "Plataforma em que joguei",
+      icon: Monitor,
+      items: [
+        ...[...new Set([...(entry.platform ? [entry.platform] : []), ...game.platforms])].map((name) => ({
+          label: name,
+          checked: entry.platform === name,
+          onSelect: () =>
+            void app.updateEntry(game.id, { platform: entry.platform === name ? null : name }, entry.platform === name ? "Plataforma removida." : "Plataforma salva."),
+        })),
+        "separator" as const,
+        { label: "Outra plataforma…", onSelect: () => app.openEntry(game) },
       ],
     },
     { label: "Curtir", icon: Heart, checked: entry.liked, onSelect: () => void app.updateEntry(game.id, { liked: !entry.liked }) },
@@ -99,11 +123,20 @@ export function Poster({ game, eager }: { game: GameCard; eager?: boolean }) {
   const { entryOf } = useApp();
   const menu = useGameMenu(game);
   const { status } = entryOf(game.id);
+  const [near, setNear] = useState(false);
   const title = [game.name, year(game.releaseDate) && `(${year(game.releaseDate)})`].filter(Boolean).join(" ");
   return (
     <ContextArea entries={menu}>
       <div className="group/poster relative">
-        <Link href={`/jogo/${game.slug}`} title={title} className="block rounded-[4px]">
+        <Link
+          href={`/jogo/${game.slug}`}
+          title={title}
+          // Com o ponteiro em cima, a página já vem pronta antes do clique.
+          prefetch={near ? true : undefined}
+          onPointerEnter={() => setNear(true)}
+          onFocus={() => setNear(true)}
+          className="block rounded-[4px]"
+        >
           <Cover game={game} eager={eager} />
           <span className="pointer-events-none absolute inset-0 rounded-[4px] border-[3px] border-transparent transition-colors group-hover/poster:border-[#00e054]" />
         </Link>

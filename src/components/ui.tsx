@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -39,14 +40,15 @@ export function Backdrop({ url, dim }: { url: string | null; dim?: boolean }) {
   return (
     <div
       aria-hidden
-      className={`absolute inset-x-0 top-0 mx-auto h-[300px] max-w-[1200px] bg-cover bg-top sm:h-[430px] ${dim ? "opacity-25" : "opacity-80"}`}
+      className={`absolute inset-x-0 top-0 mx-auto h-[300px] max-w-[1200px] sm:h-[430px] ${dim ? "opacity-25" : "opacity-80"}`}
       style={{
-        backgroundImage: `url(${JSON.stringify(url)})`,
         maskImage:
           "linear-gradient(to bottom, #000 30%, transparent 94%), linear-gradient(to right, transparent, #000 14%, #000 86%, transparent)",
         maskComposite: "intersect",
       }}
-    />
+    >
+      <Image src={url} alt="" fill preload sizes="(max-width: 1200px) 100vw, 1200px" unoptimized={url.startsWith("https://upload.wikimedia.org/")} className="object-cover object-top" />
+    </div>
   );
 }
 

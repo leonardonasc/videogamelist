@@ -55,6 +55,17 @@ const rating = z.number().int().min(1).max(10);
 const optionalText = (limit: number, label: string) =>
   z.string().trim().max(limit, `${label}: máximo de ${limit} caracteres.`).transform((v) => v || null);
 
+function touchProfile(viewer: Viewer) {
+  updateTag(`user:${viewer.username.toLowerCase()}`);
+  updateTag(`session:${viewer.id}`);
+  updateTag("community");
+}
+
+function touchFriends(viewer: Viewer, otherId: string) {
+  updateTag(`friends:${viewer.id}`);
+  updateTag(`friends:${otherId}`);
+}
+
 function touchGame(viewer: Viewer, gameId: number) {
   updateTag(`game-stats:${gameId}`);
   updateTag(`user-stats:${viewer.id}`);
@@ -166,10 +177,12 @@ const logInput = z.object({
   spoilers: z.boolean(),
   body: optionalText(20_000, "Review"),
   status: status.optional(),
+  /** Fica na coleção, junto com horas e datas. */
+  platform: optionalText(40, "Plataforma").optional(),
 });
 
 export async function saveLog(input: z.input<typeof logInput>): Promise<Result<{ id: number }>> {
-  return act(logInput, input, async ({ id: logId, gameId, status, ...values }, viewer) => {
+  return act(logInput, input, async ({ id: logId, gameId, status, platform, ...values }, viewer) => {
     const saved = await db.transaction(async (tx) => {
       if (logId) {
         const [updated] = await tx
@@ -183,6 +196,7 @@ export async function saveLog(input: z.input<typeof logInput>): Promise<Result<{
       const [created] = await tx.insert(logs).values({ ...values, gameId, userId: viewer.id }).returning({ id: logs.id });
       const entry = {
         ...(status && { status }),
+        ...(platform !== undefined && { platform }),
         ...(values.rating !== null && { rating: values.rating }),
         ...(status === "completed" && values.playedOn && { finishedAt: values.playedOn }),
         liked: values.liked,
@@ -391,6 +405,7 @@ export async function addFriend(otherId: string) {
         .returning({ id: friendships.id });
       if (requested.length) await notify(tx, { userId: otherId, actorId: viewer.id, type: "friend_request" });
     });
+    touchFriends(viewer, otherId);
   });
 }
 
@@ -422,6 +437,7 @@ export async function removeFriend(otherId: string) {
           ),
         );
     });
+    touchFriends(viewer, otherId);
   });
 }
 
@@ -446,7 +462,7 @@ const profileInput = z.object({
 export async function updateProfile(input: z.input<typeof profileInput>) {
   return act(profileInput, input, async (values, viewer) => {
     await db.update(user).set({ ...values, updatedAt: new Date() }).where(eq(user.id, viewer.id));
-    updateTag("community");
+    touchProfile(viewer);
   });
 }
 
@@ -472,6 +488,6 @@ export async function saveAvatar(dataUrl: string | null) {
       const image = dataUrl ? `/api/avatar/${viewer.id}?v=${Date.now()}` : null;
       await tx.update(user).set({ image, updatedAt: new Date() }).where(eq(user.id, viewer.id));
     });
-    updateTag("community");
+    touchProfile(viewer);
   });
 }

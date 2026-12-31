@@ -148,6 +148,36 @@ await step("jogo só com nota entra em Todos, sem status", async () => {
   assert.equal(await ana.locator(`main a[href="${url}"]`).count(), 0);
 });
 
+await step("adicionar pela busca, com plataforma", async () => {
+  await ana.goto("/");
+  await ana.waitForLoadState("networkidle");
+  await ana.keyboard.press("/");
+  await ana.getByRole("combobox").fill("celeste");
+  const row = ana.getByRole("listbox").locator("li", { hasText: "Celeste" }).first();
+  await row.getByRole("button", { name: /^Adicionar/ }).click();
+  await ana.getByRole("menuitemcheckbox", { name: "Finalizado" }).click();
+  await toast(ana, /: finalizado\./);
+  await row.click({ button: "right" });
+  await ana.getByRole("menuitem", { name: "Plataforma em que joguei" }).hover();
+  await ana.getByRole("menuitemcheckbox").filter({ hasNotText: "Curtir" }).filter({ hasNotText: "Favorito" }).first().click();
+  await toast(ana, "Plataforma salva.");
+});
+
+await step("console antigo, empresa e cor do jogo", async () => {
+  await ana.goto("/jogos");
+  await ana.waitForLoadState("networkidle");
+  const plain = await ana.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  await ana.getByLabel("Plataforma", { exact: true }).selectOption("ps2");
+  await ana.getByRole("heading", { name: "Jogos de PlayStation 2" }).waitFor();
+  await ana.locator('main a[href^="/jogo/"]').first().click();
+  await ana.waitForURL("**/jogo/**");
+  await ana.waitForFunction((color) => getComputedStyle(document.body).backgroundColor !== color, plain);
+  await ana.locator('main a[href^="/empresa/"]:visible').first().click();
+  await ana.waitForURL("**/empresa/**");
+  await ana.locator('main a[href^="/jogo/"]:visible').first().waitFor();
+  assert.equal(await ana.evaluate(() => getComputedStyle(document.body).backgroundColor), plain);
+});
+
 await step("horas e notas pessoais", async () => {
   await ana.goto(game);
   await ana.getByRole("button", { name: "Horas, datas e notas" }).click();

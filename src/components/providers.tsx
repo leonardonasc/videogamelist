@@ -12,7 +12,7 @@ import { EntryDialog } from "./entry-dialog";
 import { LogDialog, type LogDraft } from "./log-dialog";
 
 export type MyEntry = MyLibrary["entries"][string];
-const NO_ENTRY: MyEntry = { status: null, rating: null, liked: false };
+const NO_ENTRY: MyEntry = { status: null, rating: null, liked: false, platform: null };
 type Confirmation = { title: string; description: string; action: string };
 
 type AppContext = {

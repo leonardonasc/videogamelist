@@ -41,7 +41,8 @@ export default async function LibraryPage({ params, searchParams }: PageProps<"/
               <Poster game={e.game} />
               <p className="mt-1 flex min-h-5 items-center gap-1.5 text-sm">
                 <Stars rating={e.rating} className="text-mute" /> <LikedMark liked={e.liked} />
-                {e.hours !== null && <span className="ml-auto text-mute">{e.hours.toLocaleString("pt-BR")}h</span>}
+                {e.platform && <span title={e.platform} className="min-w-0 truncate text-mute">{e.platform}</span>}
+                {e.hours !== null && <span className="ml-auto shrink-0 text-mute">{e.hours.toLocaleString("pt-BR")}h</span>}
               </p>
             </li>
           ))}

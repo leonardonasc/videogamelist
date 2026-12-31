@@ -6,6 +6,7 @@ import { setEntry } from "@/server/actions";
 import type { getEntry } from "@/server/queries";
 import { Cover } from "./cover";
 import { Dialog } from "./dialog";
+import { PlatformOptions } from "./platform";
 import { report, useApp } from "./providers";
 import { StarInput } from "./star-input";
 
@@ -91,7 +92,10 @@ function EntryForm({ game, entry, onClose }: { game: GameCard; entry: Entry; onC
         </div>
         <div>
           <label htmlFor="e-platform" className="label">Plataforma</label>
-          <input id="e-platform" name="platform" maxLength={40} defaultValue={entry?.platform ?? ""} className="field" />
+          <select id="e-platform" name="platform" defaultValue={entry?.platform ?? ""} className="field">
+            <option value="">Não informar</option>
+            <PlatformOptions game={game.platforms} current={entry?.platform} />
+          </select>
         </div>
         <div>
           <label htmlFor="e-start" className="label">Começou em</label>

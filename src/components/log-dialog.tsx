@@ -6,6 +6,7 @@ import { type GameCard, STATUS, STATUSES, type StatusKey, today, year } from "@/
 import { saveLog } from "@/server/actions";
 import { Dialog } from "./dialog";
 import { Cover } from "./cover";
+import { PlatformOptions } from "./platform";
 import { report, useApp } from "./providers";
 import { StarInput } from "./star-input";
 
@@ -43,6 +44,7 @@ export function LogDialog({ game, draft, onClose }: { game: GameCard; draft?: Lo
         spoilers: form.has("spoilers"),
         body: String(form.get("body") ?? ""),
         status: draft ? undefined : (String(form.get("status")) as StatusKey),
+        platform: draft ? undefined : String(form.get("platform") ?? ""),
       }),
       draft ? "Registro atualizado." : `${game.name} registrado.`,
     );
@@ -102,6 +104,15 @@ export function LogDialog({ game, draft, onClose }: { game: GameCard; draft?: Lo
                 <Heart className={`size-7 ${liked ? "fill-orange text-orange" : "fill-control text-control"}`} />
               </button>
             </div>
+            {!draft && (
+              <div>
+                <label htmlFor="log-platform" className="label">Plataforma</label>
+                <select id="log-platform" name="platform" defaultValue={current.platform ?? ""} className="field w-44 py-1.5">
+                  <option value="">Não informar</option>
+                  <PlatformOptions game={game.platforms} current={current.platform} />
+                </select>
+              </div>
+            )}
             {!draft && (
               <div>
                 <label htmlFor="log-status" className="label">Status</label>

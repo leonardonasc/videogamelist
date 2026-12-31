@@ -1,0 +1,95 @@
+"use client";
+
+import { Heart, ListPlus, PenLine, Plus, SlidersHorizontal, Trophy } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { type GameCard, STATUS, STATUSES } from "@/lib/shared";
+import { MenuButton } from "./menu";
+import { useApp } from "./providers";
+import { StarInput } from "./star-input";
+
+const row = "flex w-full items-center justify-center gap-2 border-t border-line px-3 py-2.5 text-[15px] hover:text-ink";
+
+/** Painel de ações na página do jogo. */
+export function GamePanel({ game }: { game: GameCard }) {
+  const app = useApp();
+  const router = useRouter();
+  if (!app.viewer) {
+    return (
+      <div className="rounded-md bg-panel p-4 text-center text-[15px]">
+        <Link href={`/entrar?voltar=/jogo/${game.slug}`} className="link font-semibold underline underline-offset-2">Entre</Link>{" "}
+        para registrar, dar nota ou escrever uma review.
+      </div>
+    );
+  }
+  const entry = app.entryOf(game.id);
+  const favorite = app.library?.favorites.includes(game.id) ?? false;
+  return (
+    <div className="overflow-hidden rounded-md bg-panel" aria-busy={!app.library}>
+      <div role="group" aria-label="Status" className="space-y-0.5 p-2">
+        {STATUSES.map((s) => {
+          const active = entry.status === s;
+          return (
+            <button
+              key={s}
+              type="button"
+              aria-pressed={active}
+              disabled={!app.library}
+              onClick={() => void app.updateEntry(game.id, { status: active ? null : s })}
+              className={`flex w-full items-center gap-2.5 rounded px-2.5 py-1.5 text-left text-[15px] ${active ? "bg-raised font-semibold text-ink" : "hover:bg-raised hover:text-ink"}`}
+            >
+              <span
+                className="size-2.5 rounded-full border-2"
+                style={{ borderColor: STATUS[s].color, background: active ? STATUS[s].color : "transparent" }}
+              />
+              {STATUS[s].label}
+            </button>
+          );
+        })}
+      </div>
+      <div className="grid grid-cols-2 border-t border-line text-sm">
+        <button
+          type="button"
+          aria-pressed={entry.liked}
+          disabled={!app.library}
+          onClick={() => void app.updateEntry(game.id, { liked: !entry.liked })}
+          className="flex flex-col items-center gap-1 py-2.5 hover:text-ink"
+        >
+          <Heart className={`size-6 ${entry.liked ? "fill-orange text-orange" : ""}`} />
+          {entry.liked ? "Curtido" : "Curtir"}
+        </button>
+        <button
+          type="button"
+          aria-pressed={favorite}
+          disabled={!app.library}
+          onClick={() => void app.toggleFavorite(game)}
+          className="flex flex-col items-center gap-1 border-l border-line py-2.5 hover:text-ink"
+        >
+          <Trophy className={`size-6 ${favorite ? "fill-green text-green" : ""}`} />
+          {favorite ? "Favorito" : "Favoritar"}
+        </button>
+      </div>
+      <div className="flex flex-col items-center border-t border-line py-2.5">
+        <span className="mb-0.5 text-sm">{entry.rating ? "Sua nota" : "Dar nota"}</span>
+        <StarInput value={entry.rating} onChange={(rating) => void app.updateEntry(game.id, { rating })} size={32} />
+      </div>
+      <button type="button" className={row} onClick={() => app.openLog(game)}>
+        <PenLine className="size-4" /> Registrar ou avaliar
+      </button>
+      <button type="button" className={row} onClick={() => app.openEntry(game)}>
+        <SlidersHorizontal className="size-4" /> Horas, datas e notas
+      </button>
+      <MenuButton
+        label="Adicionar à lista"
+        className={row}
+        entries={[
+          { label: "Nova lista…", icon: Plus, onSelect: () => router.push(`/listas/nova?jogo=${game.slug}`) },
+          ...(app.library?.lists.length ? (["separator"] as const) : []),
+          ...(app.library?.lists ?? []).map((list) => ({ label: list.title, onSelect: () => void app.addGameToList(game, list) })),
+        ]}
+      >
+        <ListPlus className="size-4" /> Adicionar à lista
+      </MenuButton>
+    </div>
+  );
+}

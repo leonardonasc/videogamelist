@@ -1,0 +1,477 @@
+"use server";
+
+import { and, count, eq, gt, inArray, isNull, max, or, sql } from "drizzle-orm";
+import { refresh, updateTag } from "next/cache";
+import { z } from "zod";
+import { db } from "@/db";
+import {
+  activities,
+  avatars,
+  comments,
+  entries,
+  favorites,
+  friendships,
+  likes,
+  listItems,
+  lists,
+  logs,
+  notifications,
+  user,
+} from "@/db/schema";
+import { MAX_FAVORITES, STATUSES } from "@/lib/shared";
+import { getViewer, type Viewer } from "./auth";
+
+export type Result<T = object> = ({ ok: true } & T) | { ok: false; error: string };
+
+/** Mensagem que pode ser mostrada para quem está usando. */
+class UserError extends Error {}
+
+/** Toda ação passa por aqui: exige login, valida a entrada e converte falhas em mensagem. */
+async function act<S extends z.ZodType, T extends object>(
+  schema: S,
+  input: unknown,
+  fn: (data: z.output<S>, viewer: Viewer) => Promise<T | void>,
+): Promise<Result<T>> {
+  const viewer = await getViewer();
+  if (!viewer) return { ok: false, error: "Entre na sua conta para fazer isso." };
+  const parsed = schema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Dados inválidos." };
+  try {
+    const result = await fn(parsed.data, viewer);
+    refresh();
+    return { ok: true, ...(result as T) };
+  } catch (e) {
+    if (e instanceof UserError) return { ok: false, error: e.message };
+    console.error("[ação]", e);
+    return { ok: false, error: "Não foi possível salvar. Tente de novo." };
+  }
+}
+
+const id = z.number().int().positive();
+const userId = z.string().min(1).max(64);
+const day = z.iso.date("Data inválida.");
+const status = z.enum(STATUSES);
+const rating = z.number().int().min(1).max(10);
+const optionalText = (limit: number, label: string) =>
+  z.string().trim().max(limit, `${label}: máximo de ${limit} caracteres.`).transform((v) => v || null);
+
+function touchGame(viewer: Viewer, gameId: number) {
+  updateTag(`game-stats:${gameId}`);
+  updateTag(`user-stats:${viewer.id}`);
+  updateTag("community");
+}
+
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+async function notify(tx: Tx, values: typeof notifications.$inferInsert) {
+  if (values.userId !== values.actorId) await tx.insert(notifications).values(values);
+}
+
+/* ---------- biblioteca ---------- */
+
+const entryPatch = z.object({
+  gameId: id,
+  status: status.nullable().optional(),
+  rating: rating.nullable().optional(),
+  liked: z.boolean().optional(),
+  hours: z.number().min(0, "Horas não podem ser negativas.").max(100_000, "Horas demais.").nullable().optional(),
+  platform: optionalText(40, "Plataforma").nullable().optional(),
+  startedAt: day.nullable().optional(),
+  finishedAt: day.nullable().optional(),
+  notes: optionalText(2000, "Notas").nullable().optional(),
+  /** Dia atual no fuso do navegador, para preencher início e fim. */
+  today: day.optional(),
+});
+
+export async function setEntry(input: z.input<typeof entryPatch>) {
+  return act(entryPatch, input, async ({ gameId, today, ...patch }, viewer) => {
+    await db.transaction(async (tx) => {
+      const mine = and(eq(entries.userId, viewer.id), eq(entries.gameId, gameId));
+      const [before] = await tx.select().from(entries).where(mine).for("update");
+      const statusChanged = patch.status !== undefined && patch.status !== (before?.status ?? null);
+
+      if (statusChanged && today) {
+        if (patch.status === "playing" && !before?.startedAt) patch.startedAt ??= today;
+        if (patch.status === "completed" && !before?.finishedAt) patch.finishedAt ??= today;
+      }
+      const startedAt = patch.startedAt !== undefined ? patch.startedAt : before?.startedAt;
+      const finishedAt = patch.finishedAt !== undefined ? patch.finishedAt : before?.finishedAt;
+      if (startedAt && finishedAt && finishedAt < startedAt) throw new UserError("O fim não pode ser antes do início.");
+
+      await tx
+        .insert(entries)
+        .values({ userId: viewer.id, gameId, ...patch })
+        .onConflictDoUpdate({ target: [entries.userId, entries.gameId], set: { ...patch, updatedAt: new Date() } });
+
+      if (statusChanged) {
+        // Trocas em sequência viram uma atividade só, sem encher o feed dos amigos.
+        await tx
+          .delete(activities)
+          .where(
+            and(
+              eq(activities.userId, viewer.id),
+              eq(activities.gameId, gameId),
+              eq(activities.type, "status"),
+              patch.status ? gt(activities.createdAt, sql`now() - interval '1 hour'`) : undefined,
+            ),
+          );
+        if (patch.status) {
+          await tx.insert(activities).values({ userId: viewer.id, type: "status", status: patch.status, gameId });
+        }
+      }
+    });
+    touchGame(viewer, gameId);
+  });
+}
+
+export async function removeEntry(gameId: number) {
+  return act(id, gameId, async (gameId, viewer) => {
+    await db.transaction(async (tx) => {
+      await tx.delete(entries).where(and(eq(entries.userId, viewer.id), eq(entries.gameId, gameId)));
+      await tx
+        .delete(activities)
+        .where(and(eq(activities.userId, viewer.id), eq(activities.gameId, gameId), eq(activities.type, "status")));
+    });
+    touchGame(viewer, gameId);
+  });
+}
+
+const favoriteIds = z
+  .array(id)
+  .max(MAX_FAVORITES, `Você pode ter até ${MAX_FAVORITES} favoritos.`)
+  .refine((ids) => new Set(ids).size === ids.length, "Jogo repetido nos favoritos.");
+
+export async function setFavorites(gameIds: number[]) {
+  return act(favoriteIds, gameIds, async (ids, viewer) => {
+    await db.transaction(async (tx) => {
+      // Trava a linha do usuário: duas trocas simultâneas não se misturam.
+      await tx.select({ id: user.id }).from(user).where(eq(user.id, viewer.id)).for("update");
+      await tx.delete(favorites).where(eq(favorites.userId, viewer.id));
+      if (ids.length) {
+        await tx.insert(favorites).values(ids.map((gameId, position) => ({ userId: viewer.id, gameId, position })));
+      }
+    });
+  });
+}
+
+/* ---------- diário e reviews ---------- */
+
+const logInput = z.object({
+  id: id.optional(),
+  gameId: id,
+  playedOn: day.nullable(),
+  rating: rating.nullable(),
+  liked: z.boolean(),
+  replay: z.boolean(),
+  spoilers: z.boolean(),
+  body: optionalText(20_000, "Review"),
+  status: status.optional(),
+});
+
+export async function saveLog(input: z.input<typeof logInput>): Promise<Result<{ id: number }>> {
+  return act(logInput, input, async ({ id: logId, gameId, status, ...values }, viewer) => {
+    const saved = await db.transaction(async (tx) => {
+      if (logId) {
+        const [updated] = await tx
+          .update(logs)
+          .set({ ...values, updatedAt: new Date() })
+          .where(and(eq(logs.id, logId), eq(logs.userId, viewer.id), eq(logs.gameId, gameId)))
+          .returning({ id: logs.id });
+        if (!updated) throw new UserError("Este registro não existe mais.");
+        return updated.id;
+      }
+      const [created] = await tx.insert(logs).values({ ...values, gameId, userId: viewer.id }).returning({ id: logs.id });
+      const entry = {
+        ...(status && { status }),
+        ...(values.rating !== null && { rating: values.rating }),
+        ...(status === "completed" && values.playedOn && { finishedAt: values.playedOn }),
+        liked: values.liked,
+      };
+      await tx
+        .insert(entries)
+        .values({ userId: viewer.id, gameId, ...entry })
+        .onConflictDoUpdate({ target: [entries.userId, entries.gameId], set: { ...entry, updatedAt: new Date() } });
+      await tx.insert(activities).values({ userId: viewer.id, type: "log", gameId, logId: created.id });
+      return created.id;
+    });
+    touchGame(viewer, gameId);
+    return { id: saved };
+  });
+}
+
+export async function deleteLog(logId: number) {
+  return act(id, logId, async (logId, viewer) => {
+    const [gone] = await db
+      .delete(logs)
+      .where(and(eq(logs.id, logId), eq(logs.userId, viewer.id)))
+      .returning({ gameId: logs.gameId });
+    if (!gone) throw new UserError("Este registro não existe mais.");
+    touchGame(viewer, gone.gameId);
+  });
+}
+
+/* ---------- curtidas e comentários ---------- */
+
+const target = z.union([z.object({ logId: id }).strict(), z.object({ listId: id }).strict()]);
+export type Target = z.infer<typeof target>;
+
+/** Dono do alvo, se quem está logado puder vê-lo. */
+async function targetOwner(t: Target, viewer: Viewer): Promise<string> {
+  const [row] =
+    "logId" in t
+      ? await db.select({ userId: logs.userId }).from(logs).where(eq(logs.id, t.logId))
+      : await db
+          .select({ userId: lists.userId })
+          .from(lists)
+          .where(and(eq(lists.id, t.listId), or(eq(lists.isPublic, true), eq(lists.userId, viewer.id))));
+  if (!row) throw new UserError("Este conteúdo não existe mais.");
+  return row.userId;
+}
+
+const likeInput = z.object({ target, liked: z.boolean() });
+
+export async function setLike(input: z.input<typeof likeInput>) {
+  return act(likeInput, input, async ({ target: t, liked }, viewer) => {
+    const owner = await targetOwner(t, viewer);
+    await db.transaction(async (tx) => {
+      if (liked) {
+        const added = await tx.insert(likes).values({ userId: viewer.id, ...t }).onConflictDoNothing().returning({ id: likes.id });
+        if (added.length) await notify(tx, { userId: owner, actorId: viewer.id, type: "like", ...t });
+        return;
+      }
+      const on = "logId" in t ? eq(likes.logId, t.logId) : eq(likes.listId, t.listId);
+      const notified = "logId" in t ? eq(notifications.logId, t.logId) : eq(notifications.listId, t.listId);
+      await tx.delete(likes).where(and(eq(likes.userId, viewer.id), on));
+      await tx.delete(notifications).where(and(eq(notifications.actorId, viewer.id), eq(notifications.type, "like"), notified));
+    });
+    updateTag("community");
+  });
+}
+
+const commentInput = z.object({
+  target,
+  body: z.string().trim().min(1, "Escreva alguma coisa.").max(2000, "Máximo de 2000 caracteres."),
+});
+
+export async function addComment(input: z.input<typeof commentInput>) {
+  return act(commentInput, input, async ({ target: t, body }, viewer) => {
+    const owner = await targetOwner(t, viewer);
+    await db.transaction(async (tx) => {
+      const [comment] = await tx.insert(comments).values({ userId: viewer.id, body, ...t }).returning({ id: comments.id });
+      await notify(tx, { userId: owner, actorId: viewer.id, type: "comment", commentId: comment.id, ...t });
+    });
+    updateTag("community");
+  });
+}
+
+export async function deleteComment(commentId: number) {
+  return act(id, commentId, async (commentId, viewer) => {
+    await db.delete(comments).where(and(eq(comments.id, commentId), eq(comments.userId, viewer.id)));
+    updateTag("community");
+  });
+}
+
+/* ---------- listas ---------- */
+
+const listInput = z.object({
+  id: id.optional(),
+  title: z.string().trim().min(1, "Dê um nome para a lista.").max(120, "Nome: máximo de 120 caracteres."),
+  description: optionalText(3000, "Descrição"),
+  ranked: z.boolean(),
+  isPublic: z.boolean(),
+  items: z
+    .array(z.object({ gameId: id, note: optionalText(500, "Comentário do jogo") }))
+    .max(500, "Uma lista pode ter até 500 jogos.")
+    .refine((items) => new Set(items.map((i) => i.gameId)).size === items.length, "Há jogos repetidos na lista."),
+});
+
+export async function saveList(input: z.input<typeof listInput>): Promise<Result<{ id: number }>> {
+  return act(listInput, input, async ({ id: listId, items, ...values }, viewer) => {
+    const saved = await db.transaction(async (tx) => {
+      let current = listId;
+      if (current) {
+        const [updated] = await tx
+          .update(lists)
+          .set({ ...values, updatedAt: new Date() })
+          .where(and(eq(lists.id, current), eq(lists.userId, viewer.id)))
+          .returning({ id: lists.id });
+        if (!updated) throw new UserError("Esta lista não existe mais.");
+        await tx.delete(listItems).where(eq(listItems.listId, current));
+      } else {
+        const [created] = await tx.insert(lists).values({ ...values, userId: viewer.id }).returning({ id: lists.id });
+        current = created.id;
+        await tx.insert(activities).values({ userId: viewer.id, type: "list", listId: current });
+      }
+      if (items.length) {
+        await tx.insert(listItems).values(items.map((item, position) => ({ listId: current, position, ...item })));
+      }
+      return current;
+    });
+    for (const item of items) updateTag(`game-stats:${item.gameId}`);
+    return { id: saved };
+  });
+}
+
+const addToListInput = z.object({ listId: id, gameId: id });
+
+export async function addToList(input: z.input<typeof addToListInput>) {
+  return act(addToListInput, input, async ({ listId, gameId }, viewer) => {
+    await db.transaction(async (tx) => {
+      const [list] = await tx
+        .select({ id: lists.id })
+        .from(lists)
+        .where(and(eq(lists.id, listId), eq(lists.userId, viewer.id)))
+        .for("update");
+      if (!list) throw new UserError("Esta lista não existe mais.");
+      const [size] = await tx
+        .select({ n: count(), last: max(listItems.position) })
+        .from(listItems)
+        .where(eq(listItems.listId, listId));
+      if (size.n >= 500) throw new UserError("Uma lista pode ter até 500 jogos.");
+      const added = await tx
+        .insert(listItems)
+        .values({ listId, gameId, position: (size.last ?? -1) + 1 })
+        .onConflictDoNothing()
+        .returning({ gameId: listItems.gameId });
+      if (!added.length) throw new UserError("Este jogo já está na lista.");
+      await tx.update(lists).set({ updatedAt: new Date() }).where(eq(lists.id, listId));
+    });
+    updateTag(`game-stats:${gameId}`);
+  });
+}
+
+export async function deleteList(listId: number) {
+  return act(id, listId, async (listId, viewer) => {
+    const items = await db.select({ gameId: listItems.gameId }).from(listItems).where(eq(listItems.listId, listId));
+    const gone = await db
+      .delete(lists)
+      .where(and(eq(lists.id, listId), eq(lists.userId, viewer.id)))
+      .returning({ id: lists.id });
+    if (!gone.length) throw new UserError("Esta lista não existe mais.");
+    for (const item of items) updateTag(`game-stats:${item.gameId}`);
+  });
+}
+
+/* ---------- amigos ---------- */
+
+const between = (a: string, b: string) =>
+  or(
+    and(eq(friendships.requesterId, a), eq(friendships.addresseeId, b)),
+    and(eq(friendships.requesterId, b), eq(friendships.addresseeId, a)),
+  );
+
+/** Envia um convite; se a outra pessoa já tinha convidado, aceita. */
+export async function addFriend(otherId: string) {
+  return act(userId, otherId, async (otherId, viewer) => {
+    if (otherId === viewer.id) throw new UserError("Você não pode adicionar a si mesmo.");
+    await db.transaction(async (tx) => {
+      const accepted = await tx
+        .update(friendships)
+        .set({ status: "accepted" })
+        .where(
+          and(
+            eq(friendships.requesterId, otherId),
+            eq(friendships.addresseeId, viewer.id),
+            eq(friendships.status, "pending"),
+          ),
+        )
+        .returning({ id: friendships.id });
+      if (accepted.length) {
+        await tx.insert(activities).values([
+          { userId: viewer.id, type: "friend", otherUserId: otherId },
+          { userId: otherId, type: "friend", otherUserId: viewer.id },
+        ]);
+        await notify(tx, { userId: otherId, actorId: viewer.id, type: "friend_accept" });
+        return;
+      }
+      const requested = await tx
+        .insert(friendships)
+        .values({ requesterId: viewer.id, addresseeId: otherId })
+        .onConflictDoNothing()
+        .returning({ id: friendships.id });
+      if (requested.length) await notify(tx, { userId: otherId, actorId: viewer.id, type: "friend_request" });
+    });
+  });
+}
+
+/** Desfaz a amizade, cancela um convite enviado ou recusa um recebido. */
+export async function removeFriend(otherId: string) {
+  return act(userId, otherId, async (otherId, viewer) => {
+    await db.transaction(async (tx) => {
+      await tx.delete(friendships).where(between(viewer.id, otherId));
+      await tx
+        .delete(notifications)
+        .where(
+          and(
+            inArray(notifications.type, ["friend_request", "friend_accept"]),
+            or(
+              and(eq(notifications.userId, viewer.id), eq(notifications.actorId, otherId)),
+              and(eq(notifications.userId, otherId), eq(notifications.actorId, viewer.id)),
+            ),
+          ),
+        );
+      await tx
+        .delete(activities)
+        .where(
+          and(
+            eq(activities.type, "friend"),
+            or(
+              and(eq(activities.userId, viewer.id), eq(activities.otherUserId, otherId)),
+              and(eq(activities.userId, otherId), eq(activities.otherUserId, viewer.id)),
+            ),
+          ),
+        );
+    });
+  });
+}
+
+/* ---------- notificações e perfil ---------- */
+
+export async function markNotificationsRead() {
+  return act(z.undefined(), undefined, async (_, viewer) => {
+    await db
+      .update(notifications)
+      .set({ readAt: new Date() })
+      .where(and(eq(notifications.userId, viewer.id), isNull(notifications.readAt)));
+  });
+}
+
+const profileInput = z.object({
+  name: z.string().trim().min(1, "Informe seu nome.").max(50, "Nome: máximo de 50 caracteres."),
+  bio: optionalText(500, "Bio"),
+  location: optionalText(60, "Local"),
+  website: optionalText(200, "Site").refine((v) => !v || /^https?:\/\/[^\s]+$/i.test(v), "O site precisa começar com http:// ou https://."),
+});
+
+export async function updateProfile(input: z.input<typeof profileInput>) {
+  return act(profileInput, input, async (values, viewer) => {
+    await db.update(user).set({ ...values, updatedAt: new Date() }).where(eq(user.id, viewer.id));
+    updateTag("community");
+  });
+}
+
+const avatarInput = z
+  .string()
+  .max(300_000, "Imagem grande demais.")
+  .regex(/^data:image\/(webp|jpeg|png);base64,[A-Za-z0-9+/]+=*$/, "Formato de imagem não aceito.")
+  .nullable();
+
+export async function saveAvatar(dataUrl: string | null) {
+  return act(avatarInput, dataUrl, async (dataUrl, viewer) => {
+    await db.transaction(async (tx) => {
+      if (dataUrl) {
+        const [head, base64] = dataUrl.split(",");
+        const mime = head.slice("data:".length, head.indexOf(";"));
+        await tx
+          .insert(avatars)
+          .values({ userId: viewer.id, mime, base64 })
+          .onConflictDoUpdate({ target: avatars.userId, set: { mime, base64 } });
+      } else {
+        await tx.delete(avatars).where(eq(avatars.userId, viewer.id));
+      }
+      const image = dataUrl ? `/api/avatar/${viewer.id}?v=${Date.now()}` : null;
+      await tx.update(user).set({ image, updatedAt: new Date() }).where(eq(user.id, viewer.id));
+    });
+    updateTag("community");
+  });
+}

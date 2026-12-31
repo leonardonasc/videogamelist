@@ -1,0 +1,32 @@
+"use client";
+
+import { useState } from "react";
+import type { GameCard } from "@/lib/shared";
+
+/** Capa 2:3. Sem imagem (ou se ela falhar), mostra o nome do jogo no lugar. */
+export function Cover({ game, eager }: { game: GameCard; eager?: boolean }) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <span className="relative block aspect-2/3 w-full overflow-hidden rounded-[4px] bg-raised shadow-[0_1px_3px_rgb(0_0_0/0.35)] after:absolute after:inset-0 after:rounded-[4px] after:border after:border-white/20">
+      {game.coverUrl && !failed ? (
+        // eslint-disable-next-line @next/next/no-img-element -- já vem dimensionada do CDN da API de jogos
+        <img
+          src={game.coverUrl}
+          alt={game.name}
+          loading={eager ? "eager" : "lazy"}
+          decoding="async"
+          className="size-full object-cover"
+          // Pega também a falha ocorrida antes da hidratação.
+          ref={(img) => {
+            if (img?.complete && img.naturalWidth === 0) setFailed(true);
+          }}
+          onError={() => setFailed(true)}
+        />
+      ) : (
+        <span className="flex size-full items-center justify-center p-2 text-center text-xs leading-snug font-medium break-words text-ink">
+          {game.name}
+        </span>
+      )}
+    </span>
+  );
+}

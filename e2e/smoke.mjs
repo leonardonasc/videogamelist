@@ -1,14 +1,19 @@
 // Percorre os fluxos principais com dois usuários novos, num servidor já no ar.
-// Uso: BASE_URL=http://localhost:3000 npm run test:e2e   (SHOTS=pasta salva capturas)
-// Cria contas de verdade: aponte para um banco de teste.
+// Uso: BASE_URL=… DATABASE_URL=… BETTER_AUTH_SECRET=… npm run test:e2e   (SHOTS=pasta salva capturas)
+// Os dois últimos são os do servidor testado. Cria contas nesse banco: use um de teste.
 import assert from "node:assert/strict";
+import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import path from "node:path";
+import pg from "pg";
 import { chromium } from "playwright";
 
 const base = process.env.BASE_URL ?? "http://localhost:3000";
 const shots = process.env.SHOTS;
 const run = Date.now().toString(36).slice(-6);
-const password = "senha-de-teste-1";
+const { DATABASE_URL, BETTER_AUTH_SECRET } = process.env;
+if (!DATABASE_URL || !BETTER_AUTH_SECRET) throw new Error("Informe DATABASE_URL e BETTER_AUTH_SECRET do servidor testado.");
+const db = new pg.Client(DATABASE_URL);
+await db.connect();
 const browser = await chromium.launch();
 const problems = [];
 
@@ -41,19 +46,18 @@ async function step(name, fn) {
     process.exit();
   }
 }
+/** O Google é a única entrada e não aceita robôs: a conta e a sessão são criadas direto no banco. */
 async function signUp(page, username) {
-  await page.goto("/cadastro");
-  await page.getByLabel("E-mail").fill(`${username}@example.com`);
-  await page.getByLabel("Nome de usuário").fill(username);
-  await page.getByLabel("Senha", { exact: true }).fill(password);
-  await page.getByLabel("Confirmar senha").fill("outra-senha");
-  await page.getByRole("button", { name: "Criar conta" }).click();
-  await page.getByText("As senhas não são iguais.").waitFor();
-  await page.getByLabel("Confirmar senha").fill(password);
-  await page.getByRole("button", { name: "Mostrar senha" }).first().click();
-  assert.equal(await page.getByLabel("Senha", { exact: true }).getAttribute("type"), "text");
-  await shot(page, `00-cadastro-${username.slice(0, 3)}`);
-  await page.getByRole("button", { name: "Criar conta" }).click();
+  const [id, token] = [randomUUID(), randomBytes(24).toString("base64url")];
+  await db.query('insert into "user" (id, name, email, email_verified, username, display_username) values ($1, $2, $3, true, $2, $2)', [id, username, `${username}@example.com`]);
+  await db.query("insert into account (id, account_id, provider_id, user_id) values ($1, $1, 'google', $2)", [randomUUID(), id]);
+  await db.query("insert into session (id, token, user_id, expires_at) values ($1, $2, $3, now() + interval '1 day')", [randomUUID(), token, id]);
+  const signature = createHmac("sha256", BETTER_AUTH_SECRET).update(token).digest("base64");
+  const secure = base.startsWith("https:");
+  await page.context().addCookies([
+    { name: `${secure ? "__Secure-" : ""}better-auth.session_token`, value: encodeURIComponent(`${token}.${signature}`), url: base, httpOnly: true, secure, sameSite: "Lax" },
+  ]);
+  await page.goto("/");
   await page.getByRole("heading", { name: `Olá, ${username}` }).waitFor();
 }
 
@@ -302,7 +306,7 @@ await step("feed do amigo, curtida e comentário", async () => {
   await shot(ana, "07-notificacoes");
 });
 
-await step("configurações: perfil e troca de senha", async () => {
+await step("configurações: perfil e foto", async () => {
   await ana.goto("/configuracoes");
   await ana.getByLabel("Bio").fill("Jogo devagar e reclamo rápido.");
   await ana.getByLabel("Site").fill("https://example.com");
@@ -316,11 +320,6 @@ await step("configurações: perfil e troca de senha", async () => {
   await toast(ana, "Foto atualizada.");
   const photo = await ana.locator('main img[src^="/api/avatar/"]').first().getAttribute("src");
   assert.equal((await ana.request.get(photo)).headers()["content-type"], "image/webp");
-  await ana.getByLabel("Senha atual").fill(password);
-  await ana.getByLabel("Nova senha", { exact: true }).fill(`${password}2`);
-  await ana.getByLabel("Confirmar nova senha").fill(`${password}2`);
-  await ana.getByRole("button", { name: "Trocar senha" }).click();
-  await toast(ana, /Senha trocada/);
 });
 
 await step("todas as abas do perfil, no computador e no celular", async () => {
@@ -370,17 +369,17 @@ await step("excluir review e sair da conta", async () => {
   await ana.getByRole("button", { name: "Menu da conta" }).click();
   await ana.getByRole("menuitem", { name: "Sair" }).click();
   await ana.getByRole("heading", { name: /Registre os jogos/ }).waitFor();
-  await ana.goto("/entrar");
-  await ana.getByLabel("E-mail ou nome de usuário").fill(anaName);
-  await ana.getByLabel("Senha", { exact: true }).fill("senha-errada");
-  await ana.getByRole("button", { name: "Entrar" }).click();
-  await ana.getByText("Usuário ou senha incorretos.").waitFor();
-  await ana.getByLabel("Senha", { exact: true }).fill(`${password}2`);
-  await ana.getByRole("button", { name: "Entrar" }).click();
-  await ana.getByRole("heading", { name: `Olá, ${anaName}` }).waitFor();
+  await ana.goto("/configuracoes");
+  await ana.waitForURL("**/entrar");
+  await ana.getByRole("heading", { name: "Entrar" }).waitFor();
+  assert.equal(await ana.locator('input[type="password"]').count(), 0);
+  for (const path of ["sign-in/email", "sign-up/email", "sign-in/username"]) {
+    const answer = await ana.request.post(`/api/auth/${path}`, { headers: { origin: base }, data: { email: `${anaName}@example.com`, username: anaName, name: anaName, password: "senha-de-teste-1" } });
+    assert.equal(answer.status(), 404, path);
+  }
 });
 
-await browser.close();
+await Promise.all([browser.close(), db.end()]);
 if (problems.length) {
   console.log(`\nErros no navegador ou no servidor:\n${[...new Set(problems)].join("\n")}`);
   process.exitCode = 1;

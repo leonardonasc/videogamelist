@@ -144,7 +144,7 @@ export function Providers({ viewer, children }: { viewer: Viewer | null; childre
           if (!l) return l;
           const entries = { ...l.entries };
           delete entries[game.id];
-          return { ...l, entries, favorites: l.favorites.filter((f) => f !== game.id) };
+          return { ...l, entries, favorites: l.favorites.filter((f) => f !== game.id), platinums: l.platinums.filter((p) => p !== game.id) };
         });
         if (!(await report(removeGames([game.id]), `${game.name} saiu da sua conta.`))) await reload();
       },

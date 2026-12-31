@@ -100,7 +100,7 @@ export default async function StatsPage({ params }: PageProps<"/u/[username]/est
       {longest.length > 0 && (
         <Section title="Mais horas">
           <ul className="grid grid-cols-3 gap-2.5 sm:grid-cols-6">
-            {longest.map((l) => <li key={l.game.id}><Poster game={l.game} /><p className="mt-1 text-center text-sm">{fmt(l.hours!, 1)} h</p></li>)}
+            {longest.map((l) => <li key={l.game.id}><Poster game={l.game} platinum={l.platinum} /><p className="mt-1 text-center text-sm">{fmt(l.hours!, 1)} h</p></li>)}
           </ul>
         </Section>
       )}

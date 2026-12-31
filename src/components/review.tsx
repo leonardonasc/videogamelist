@@ -79,7 +79,7 @@ export function ReviewCard({ review, showGame = true }: { review: Review; showGa
     <ContextArea entries={menu}>
       <article className="flex gap-4 border-b border-line py-5 last:border-b-0">
         {showGame ? (
-          <div className="w-[70px] shrink-0"><Poster game={review.game} /></div>
+          <div className="w-[70px] shrink-0"><Poster game={review.game} platinum={review.platinum} /></div>
         ) : (
           <UserLink user={review.user} className="shrink-0 self-start"><Avatar user={review.user} size={40} /></UserLink>
         )}

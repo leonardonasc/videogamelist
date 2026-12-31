@@ -52,7 +52,7 @@ export default async function LibraryPage({ params, searchParams }: PageProps<"/
         <ul className="poster-grid">
           {items.slice(0, SIZE).map((e) => (
             <li key={e.game.id}>
-              <Poster game={e.game} />
+              <Poster game={e.game} platinum={e.platinum} />
               <p className="mt-1 flex min-h-5 items-center gap-1.5 text-sm">
                 <Stars rating={e.rating} className="text-mute" /> <LikedMark liked={e.liked} />
                 <span className="ml-auto flex shrink-0 items-center gap-1.5 text-mute">

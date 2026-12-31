@@ -33,7 +33,7 @@ Escolha a fonte antes de ter dados reais: o mesmo jogo vindo do IGDB e do catál
 
 ### Steam
 
-Para entrar e vincular a conta com o Google, preencha `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET` com um ID do cliente OAuth criado em <https://console.cloud.google.com/apis/credentials>. O URI de redirecionamento é `BETTER_AUTH_URL` seguido de `/api/auth/callback/google`. Uma conta que já existe com o mesmo e-mail não é vinculada sozinha, porque os e-mails daqui não são confirmados: a pessoa entra com a senha e vincula em Configurações.
+A entrada no site é só pelo Google. Preencha `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET` com um ID do cliente OAuth criado em <https://console.cloud.google.com/apis/credentials>. O URI de redirecionamento é `BETTER_AUTH_URL` seguido de `/api/auth/callback/google`. Sem as chaves, ninguém consegue entrar.
 
 As páginas dos jogos mostram as conquistas da Steam sem configurar nada. Para cada pessoa poder ligar a própria conta em Configurações, preencha `STEAM_API_KEY` com a chave grátis de <https://steamcommunity.com/dev/apikey>. Em produção, `BETTER_AUTH_URL` precisa ser o endereço público, porque é para lá que a Steam devolve o login.
 
@@ -54,7 +54,7 @@ O banner do perfil guarda só qual imagem de qual jogo usar; nenhum arquivo vai 
 | `npm run db:generate` | Gera migration depois de mudar `src/db/schema.ts` |
 | `npm run db:studio` | Abre o banco no navegador |
 | `npm run typecheck` / `lint` / `build` | Verificações |
-| `npm run test:e2e` | Percorre os fluxos num servidor no ar (`BASE_URL`). Cria contas: use um banco de teste. Antes, `npx playwright install chromium --only-shell` |
+| `npm run test:e2e` | Percorre os fluxos num servidor no ar (`BASE_URL`). Cria contas direto no banco: passe `DATABASE_URL` e `BETTER_AUTH_SECRET` do servidor testado, e use um banco de teste. Antes, `npx playwright install chromium --only-shell` |
 
 ## Como está organizado
 
@@ -71,7 +71,7 @@ O banner do perfil guarda só qual imagem de qual jogo usar; nenhum arquivo vai 
 
 1. **Banco**: todo jogo visto fica em `games` e só volta à API depois de 7 dias. Com a API fora, a cópia continua servindo.
 2. **`use cache` do Next**: buscas e páginas do catálogo por horas; estatísticas e destaques por minutos, com invalidação por tag quando alguém altera algo.
-3. **Sessão**: conferida no banco no máximo uma vez por minuto; sair ou trocar a senha invalida na hora.
+3. **Sessão**: conferida no banco no máximo uma vez por minuto; sair invalida na hora.
 4. **Imagens**: o Next redimensiona e guarda por 31 dias.
 5. **Navegador**: a coleção de quem está logado fica em memória, então os menus abrem sem esperar a rede.
 

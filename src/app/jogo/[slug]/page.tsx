@@ -121,7 +121,7 @@ async function Community({ gameId }: { gameId: number }) {
         </Section>
       )}
       {!viewer && (
-        <p className="mt-10 text-center"><Link href="/cadastro" className="btn btn-green">Criar conta para registrar este jogo</Link></p>
+        <p className="mt-10 text-center"><Link href="/entrar" className="btn btn-green">Entrar para registrar este jogo</Link></p>
       )}
     </>
   );
@@ -178,11 +178,7 @@ export default async function GamePage({ params }: PageProps<"/jogo/[slug]">) {
             {game.platforms.length > 0 && <Fact label="Plataformas">{game.platforms.join(", ")}</Fact>}
             {game.publishers.length > 0 && <Fact label="Publicação"><CompanyLinks names={game.publishers.slice(0, 4)} /></Fact>}
             {game.releaseDate && <Fact label="Lançamento">{releaseLabel({ source: game.source, releaseDate: game.releaseDate })}</Fact>}
-            {game.externalScore !== null && (
-              <Fact label={game.source === "igdb" ? "Nota no IGDB" : "Na Steam"}>
-                {game.source === "igdb" ? `${game.externalScore} de 100` : `${game.externalScore}% de análises positivas`}
-              </Fact>
-            )}
+            {game.source === "igdb" && game.externalScore !== null && <Fact label="Nota no IGDB">{game.externalScore} de 100</Fact>}
           </dl>
         </div>
 

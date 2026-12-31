@@ -1,21 +1,24 @@
-import { CircleCheck, Clock, Gem, type LucideIcon, Trophy, Users } from "lucide-react";
-import { formatHours } from "@/lib/shared";
+import { CircleCheck, Clock, Gem, type LucideIcon, ThumbsUp, Trophy, Users } from "lucide-react";
+import { formatHours, plural } from "@/lib/shared";
 import { getMemberNumbers } from "@/server/achievements";
-import { getAchievements, getPlayersNow } from "@/server/steam";
+import { scoreColor } from "./steam-score";
+import { getAchievements, getPlayersNow, getSteamReviews } from "@/server/steam";
 
 type Props = { gameId: number; steamAppId: number | null };
 
 /** Os números do jogo em destaque, embaixo do título de todas as abas. */
 export async function GameNumbers({ gameId, steamAppId }: Props) {
-  const [members, all, playing] = await Promise.all([
+  const [members, all, playing, reviews] = await Promise.all([
     getMemberNumbers(gameId),
     steamAppId ? getAchievements(gameId) : [],
     steamAppId ? getPlayersNow(steamAppId) : null,
+    steamAppId ? getSteamReviews(steamAppId) : null,
   ]);
   const chips: { icon: LucideIcon; color: string; value: string; label: string }[] = [];
   const add = (icon: LucideIcon, color: string, n: number | null, label: string, text?: string) => {
     if (n) chips.push({ icon, color, value: text ?? n.toLocaleString("pt-BR"), label });
   };
+  if (reviews) add(ThumbsUp, scoreColor(reviews.percent), reviews.total, `positivas em ${plural(reviews.total, "análise", "análises")} na Steam`, `${reviews.percent}%`);
   add(Trophy, "text-orange", all.length, all.length === 1 ? "conquista" : "conquistas");
   add(Users, "text-blue", playing, "na Steam agora");
   add(CircleCheck, "text-green", members.finished, members.finished === 1 ? "finalizou" : "finalizaram");

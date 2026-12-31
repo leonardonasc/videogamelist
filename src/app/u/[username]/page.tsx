@@ -43,7 +43,7 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
         <div>
           <Section title="Jogos favoritos">
             {favorites.length ? (
-              <div className={row}>{favorites.map((f) => <Poster key={f.game.id} game={f.game} eager />)}</div>
+              <div className={row}>{favorites.map((f) => <Poster key={f.game.id} game={f.game} platinum={f.platinum} eager />)}</div>
             ) : (
               <p className="text-[15px]">
                 {mine ? <>Escolha até quatro em <Link href="/configuracoes" className="link font-semibold">Configurações</Link>, ou clique com o botão direito em um jogo.</> : "Nenhum favorito ainda."}
@@ -52,7 +52,7 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
           </Section>
           {playing.length > 0 && (
             <Section title="Jogando agora" href={`${base}/jogos?status=jogando`}>
-              <div className={row}>{playing.map((e) => <Poster key={e.game.id} game={e.game} />)}</div>
+              <div className={row}>{playing.map((e) => <Poster key={e.game.id} game={e.game} platinum={e.platinum} />)}</div>
             </Section>
           )}
           {steam ? (
@@ -62,7 +62,7 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
                   <ul className={row}>
                     {platinums.map((p) => (
                       <li key={p.game.id}>
-                        <Poster game={p.game} />
+                        <Poster game={p.game} platinum />
                         <p className="mt-1 flex items-center gap-1.5 text-sm"><Trophy aria-hidden className="size-3.5 text-orange" />{plural(p.total, "conquista", "conquistas")}</p>
                       </li>
                     ))}
@@ -91,7 +91,7 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
               <ul className={row}>
                 {recent.map((e) => (
                   <li key={e.game.id}>
-                    <Poster game={e.game} />
+                    <Poster game={e.game} platinum={e.platinum} />
                     <p className="mt-1 truncate text-sm">{e.rating ? <Stars rating={e.rating} /> : e.status ? STATUS[e.status].label : e.hours !== null && formatHours(e.hours)} <LikedMark liked={e.liked} /></p>
                   </li>
                 ))}

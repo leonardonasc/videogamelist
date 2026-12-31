@@ -96,15 +96,17 @@ export function Pills({ items }: { items: { href: string; label: string; active:
   );
 }
 
+const MAX_PAGE = 500;
+
 export function Pager({ page, hasNext, href }: { page: number; hasNext: boolean; href: (page: number) => string }) {
   if (page === 1 && !hasNext) return null;
   return (
     <nav aria-label="Páginas" className="mt-8 flex justify-between">
       {page > 1 ? <Link href={href(page - 1)} className="btn">Anterior</Link> : <span />}
-      {hasNext && <Link href={href(page + 1)} className="btn">Próxima</Link>}
+      {hasNext && page < MAX_PAGE && <Link href={href(page + 1)} className="btn">Próxima</Link>}
     </nav>
   );
 }
 
-export const toPage = (value: string | string[] | undefined) => Math.min(500, Math.max(1, Math.trunc(Number(value)) || 1));
+export const toPage = (value: string | string[] | undefined) => Math.min(MAX_PAGE, Math.max(1, Math.trunc(Number(value)) || 1));
 export const first = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);

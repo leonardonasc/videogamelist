@@ -2,7 +2,6 @@ import "server-only";
 import { randomInt } from "node:crypto";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { username } from "better-auth/plugins";
 import { and, eq, gt, sql } from "drizzle-orm";
 import { cacheLife, cacheTag, revalidateTag } from "next/cache";
 import { cookies } from "next/headers";
@@ -28,13 +27,12 @@ async function freeUsername(name: string) {
 
 export const auth = betterAuth({
   database: drizzleAdapter(db, { provider: "pg", schema }),
-  emailAndPassword: { enabled: true, minPasswordLength: 8, autoSignIn: true },
   session: { expiresIn: 60 * 60 * 24 * 30, updateAge: 60 * 60 * 24 },
   socialProviders: googleEnabled ? { google: { clientId: GOOGLE_CLIENT_ID!, clientSecret: GOOGLE_CLIENT_SECRET!, prompt: "select_account" } } : {},
   account: {
     updateAccountOnSignIn: false,
-    // Quem já entrou pode vincular um Google com outro e-mail. Sem ter entrado, o mesmo e-mail não basta:
-    // aqui os e-mails não são confirmados, então a conta pode ter sido criada por outra pessoa.
+    // Contas antigas, de quando se entrava com senha: os e-mails delas nunca foram confirmados, então
+    // ter o mesmo e-mail no Google não basta para entrar. Só dá para vincular com a sessão aberta.
     accountLinking: { allowDifferentEmails: true, disableImplicitLinking: true },
   },
   onAPIError: { errorURL: "/entrar" },
@@ -42,7 +40,6 @@ export const auth = betterAuth({
     user: {
       create: {
         before: async (user) => {
-          if ("username" in user && user.username) return;
           // Nome e foto do Google não vão para o perfil, que é público.
           const username = await freeUsername(user.name);
           return { data: { ...user, username, displayUsername: username, name: username, image: null } };
@@ -59,7 +56,7 @@ export const auth = betterAuth({
     },
     session: {
       delete: {
-        // Sair ou trocar a senha vale na hora, mesmo com a sessão em cache.
+        // Sair vale na hora, mesmo com a sessão em cache.
         after: async (session) => {
           try {
             revalidateTag(`session:${session.userId}`, { expire: 0 });
@@ -70,15 +67,15 @@ export const auth = betterAuth({
       },
     },
   },
-  // O perfil só muda pelas server actions, que validam cada campo.
-  disabledPaths: ["/update-user", "/is-username-available"],
-  plugins: [
-    username({
-      minUsernameLength: 3,
-      maxUsernameLength: 20,
-      usernameValidator: (value) => /^[a-zA-Z0-9_]+$/.test(value),
-    }),
-  ],
+  user: {
+    additionalFields: {
+      username: { type: "string", input: false },
+      displayUsername: { type: "string", input: false, required: false },
+    },
+  },
+  // O perfil só muda pelas server actions, que validam cada campo. O Google é a única forma de entrar:
+  // desvincular deixaria a pessoa sem acesso, e senhas antigas não servem mais.
+  disabledPaths: ["/update-user", "/unlink-account", "/sign-in/email", "/sign-up/email", "/change-password", "/verify-password", "/request-password-reset", "/reset-password"],
 });
 
 export type Viewer = { id: string; name: string; username: string; image: string | null };
@@ -111,7 +108,7 @@ export async function requireViewer(): Promise<Viewer> {
   return viewer;
 }
 
-/** Formas de entrar que a conta tem. */
+/** O que a conta tem para entrar. `password` só existe em contas antigas e não serve mais. */
 export async function getSignInMethods(userId: string) {
   const { account } = schema;
   const [row] = await db

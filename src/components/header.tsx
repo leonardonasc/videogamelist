@@ -39,10 +39,7 @@ export function Header({ viewer }: { viewer: Viewer | null }) {
                 <UserMenu viewer={viewer} />
               </>
             ) : (
-              <>
-                <Link href="/entrar" className="btn ml-1 md:bg-transparent md:text-text md:hover:text-ink">Entrar</Link>
-                <Link href="/cadastro" className="btn btn-green hidden md:inline-flex">Criar conta</Link>
-              </>
+              <Link href="/entrar" className="btn btn-green ml-1">Entrar</Link>
             )}
           </div>
         </div>

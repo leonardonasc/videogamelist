@@ -34,7 +34,7 @@ export default async function ReviewPage({ params }: PageProps<"/review/[id]">) 
       <Backdrop url={game?.backdropUrl ?? null} />
       <div className={`wrap relative ${game?.backdropUrl ? "pt-44 sm:pt-72" : "pt-8"}`}>
         <div className="flex gap-5 sm:gap-9">
-          <div className="w-24 shrink-0 sm:w-40"><Poster game={review.game} eager /></div>
+          <div className="w-24 shrink-0 sm:w-40"><Poster game={review.game} platinum={review.platinum} eager /></div>
           <div className="min-w-0 flex-1">
             <p className="flex items-center gap-2 border-b border-line pb-3 text-[15px]">
               <UserLink user={review.user} className="shrink-0"><Avatar user={review.user} size={28} /></UserLink>

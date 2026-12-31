@@ -15,12 +15,17 @@ import {
   lists,
   logs,
   notifications,
+  steamGames,
   user,
 } from "@/db/schema";
 import { type GameCard, normalize, type StatusKey, type UserCard } from "@/lib/shared";
-import { getSteamAccount } from "./achievements";
+import { getSteamAccount, isPlatinum } from "./achievements";
 import { gameCard } from "./games";
 import { steamEnabled } from "./steam";
+
+/** Com leftJoin em steamGames por platinumOf: diz se a pessoa platinou o jogo. */
+const platinum = isNotNull(steamGames.gameId).mapWith(Boolean);
+const platinumOf = (userId: AnyPgColumn, gameId: AnyPgColumn) => and(eq(steamGames.userId, userId), eq(steamGames.gameId, gameId), isPlatinum);
 
 const userCard = { id: user.id, name: user.name, username: user.username, image: user.image };
 /** Um jogo está na coleção se tem status, nota ou horas (o que vem da Steam); só curtir não basta. */
@@ -170,6 +175,8 @@ export type Review = {
   createdAt: Date;
   user: UserCard;
   game: GameCard;
+  /** Se quem escreveu platinou o jogo. */
+  platinum: boolean;
   likes: number;
   comments: number;
   likedByMe: boolean;
@@ -229,17 +236,18 @@ export async function getReviews(f: ReviewFilter): Promise<Review[]> {
       ? [sql`coalesce(${likeCount.n}, 0) desc`, desc(logs.id)]
       : [desc(logs.id)];
   const rows = await db
-    .select({ log: logs, user: userCard, game: gameCard })
+    .select({ log: logs, user: userCard, game: gameCard, platinum })
     .from(logs)
     .innerJoin(user, eq(user.id, logs.userId))
     .innerJoin(games, eq(games.id, logs.gameId))
+    .leftJoin(steamGames, platinumOf(logs.userId, logs.gameId))
     .leftJoin(likeCount, eq(likeCount.logId, logs.id))
     .where(and(...where))
     .orderBy(...order)
     .limit(f.limit ?? 20)
     .offset(f.offset ?? 0);
   const social = await socialCounts("logId", rows.map((r) => r.log.id), f.viewerId);
-  return rows.map(({ log, user, game }) => ({
+  return rows.map(({ log, user, game, platinum }) => ({
     id: log.id,
     body: log.body,
     rating: log.rating,
@@ -250,6 +258,7 @@ export async function getReviews(f: ReviewFilter): Promise<Review[]> {
     createdAt: log.createdAt,
     user,
     game,
+    platinum,
     ...social(log.id),
   }));
 }
@@ -277,6 +286,7 @@ export async function getFeed(where: { userIds: string[] }, limit = 30, before?:
       createdAt: activities.createdAt,
       user: userCard,
       game: gameCard,
+      platinum,
       log: { id: logs.id, body: logs.body, rating: logs.rating, liked: logs.liked, replay: logs.replay, spoilers: logs.spoilers },
       list: { id: lists.id, title: lists.title },
       other: { id: otherUser.id, name: otherUser.name, username: otherUser.username, image: otherUser.image },
@@ -284,6 +294,7 @@ export async function getFeed(where: { userIds: string[] }, limit = 30, before?:
     .from(activities)
     .innerJoin(user, eq(user.id, activities.userId))
     .leftJoin(games, eq(games.id, activities.gameId))
+    .leftJoin(steamGames, platinumOf(activities.userId, activities.gameId))
     .leftJoin(logs, eq(logs.id, activities.logId))
     .leftJoin(lists, eq(lists.id, activities.listId))
     .leftJoin(otherUser, eq(otherUser.id, activities.otherUserId))
@@ -310,11 +321,13 @@ export async function getFriendsLatest(friendIds: string[], limit = 6) {
       status: entries.status,
       rating: entries.rating,
       liked: entries.liked,
+      platinum,
       updatedAt: entries.updatedAt,
     })
     .from(entries)
     .innerJoin(user, eq(user.id, entries.userId))
     .innerJoin(games, eq(games.id, entries.gameId))
+    .leftJoin(steamGames, platinumOf(entries.userId, entries.gameId))
     .where(and(inArray(entries.userId, friendIds), played))
     .orderBy(desc(entries.updatedAt))
     .limit(limit);
@@ -432,9 +445,10 @@ export async function getUserBreakdown(userId: string) {
       .groupBy(sql`1`)
       .orderBy(sql`1`),
     db
-      .select({ game: gameCard, hours: entries.hours })
+      .select({ game: gameCard, hours: entries.hours, platinum })
       .from(entries)
       .innerJoin(games, eq(games.id, entries.gameId))
+      .leftJoin(steamGames, platinumOf(entries.userId, entries.gameId))
       .where(and(eq(entries.userId, userId), isNotNull(entries.hours)))
       .orderBy(desc(entries.hours))
       .limit(6),
@@ -469,9 +483,10 @@ export async function getLibrary(
     horas: sql`${entries.hours} desc nulls last`,
   }[opts.sort ?? ""];
   return db
-    .select({ game: gameCard, status: entries.status, rating: entries.rating, liked: entries.liked, hours: entries.hours, platform: entries.platform })
+    .select({ game: gameCard, status: entries.status, rating: entries.rating, liked: entries.liked, hours: entries.hours, platform: entries.platform, platinum })
     .from(entries)
     .innerJoin(games, eq(games.id, entries.gameId))
+    .leftJoin(steamGames, platinumOf(entries.userId, entries.gameId))
     .where(
       and(
         eq(entries.userId, userId),
@@ -490,9 +505,10 @@ export async function getLibrary(
 
 export async function getFavorites(userId: string) {
   const rows = await db
-    .select({ game: gameCard, backdropUrl: games.backdropUrl })
+    .select({ game: gameCard, backdropUrl: games.backdropUrl, platinum })
     .from(favorites)
     .innerJoin(games, eq(games.id, favorites.gameId))
+    .leftJoin(steamGames, platinumOf(favorites.userId, favorites.gameId))
     .where(eq(favorites.userId, userId))
     .orderBy(asc(favorites.position));
   return rows;
@@ -500,12 +516,13 @@ export async function getFavorites(userId: string) {
 
 /** Estado compacto da conta de quem está logado, consumido pelos menus de contexto. */
 export async function getMyLibrary(userId: string) {
-  const [entryRows, favoriteRows, listRows, unread, friends, steam] = await Promise.all([
+  const [entryRows, favoriteRows, platinumRows, listRows, unread, friends, steam] = await Promise.all([
     db
       .select({ gameId: entries.gameId, status: entries.status, rating: entries.rating, liked: entries.liked, platform: entries.platform, hours: entries.hours })
       .from(entries)
       .where(eq(entries.userId, userId)),
     db.select({ gameId: favorites.gameId }).from(favorites).where(eq(favorites.userId, userId)).orderBy(asc(favorites.position)),
+    db.select({ gameId: steamGames.gameId }).from(steamGames).where(and(eq(steamGames.userId, userId), isPlatinum)),
     db.select({ id: lists.id, title: lists.title }).from(lists).where(eq(lists.userId, userId)).orderBy(desc(lists.updatedAt)),
     getUnreadCount(userId),
     getFriendIds(userId),
@@ -514,6 +531,7 @@ export async function getMyLibrary(userId: string) {
   return {
     entries: Object.fromEntries(entryRows.map(({ gameId, ...e }) => [gameId, e])),
     favorites: favoriteRows.map((f) => f.gameId),
+    platinums: platinumRows.flatMap((p) => p.gameId ?? []),
     lists: listRows,
     unread,
     friends,

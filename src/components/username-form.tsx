@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { safePath } from "@/lib/shared";
 import { chooseUsername } from "@/server/actions";
-import { safePath } from "./auth-form";
 
 /** Última etapa de quem criou a conta pelo Google. */
 export function UsernameForm({ current, back }: { current: string; back?: string }) {

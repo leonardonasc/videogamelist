@@ -19,7 +19,7 @@ export default async function LikesPage({ params, searchParams }: PageProps<"/u/
   return (
     <>
       <Section title="Jogos curtidos" className="mt-6">
-        {games.length ? <div className="poster-grid">{games.slice(0, SIZE).map((e) => <Poster key={e.game.id} game={e.game} />)}</div> : <Empty>Nenhum jogo curtido ainda.</Empty>}
+        {games.length ? <div className="poster-grid">{games.slice(0, SIZE).map((e) => <Poster key={e.game.id} game={e.game} platinum={e.platinum} />)}</div> : <Empty>Nenhum jogo curtido ainda.</Empty>}
         <Pager page={page} hasNext={games.length > SIZE} href={(p) => `/u/${user.username}/curtidas?pagina=${p}`} />
       </Section>
       {lists.length > 0 && (

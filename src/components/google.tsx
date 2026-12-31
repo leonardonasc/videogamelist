@@ -3,15 +3,13 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { authClient } from "@/lib/auth-client";
-import { unlinkGoogle } from "@/server/actions";
-import { report, useApp } from "./providers";
 
 const MESSAGES: Record<string, string> = {
   access_denied: "Você cancelou a entrada pelo Google.",
-  account_not_linked: "Já existe uma conta com esse e-mail. Entre com a sua senha e vincule o Google em Configurações.",
+  account_not_linked: "Já existe uma conta antiga com esse e-mail, sem o Google vinculado. Entre com o Google que você vinculou a ela.",
   account_already_linked_to_different_user: "Esse Google já está vinculado a outra conta daqui.",
 };
-export const googleMessage = (code: string) => MESSAGES[code] ?? "O Google não confirmou a entrada. Tente de novo.";
+const googleMessage = (code: string) => MESSAGES[code] ?? "O Google não confirmou a entrada. Tente de novo.";
 
 function GoogleLogo() {
   return (
@@ -36,18 +34,22 @@ async function leave(request: Promise<{ error: { status?: number } | null }>) {
   return false;
 }
 
+export function GoogleProblem({ code }: { code: string }) {
+  return <p role="alert" className="mb-4 text-[15px] text-red">{googleMessage(code)}</p>;
+}
+
 /** Entra ou cria a conta. `back` já precisa ser um caminho deste site. */
-export function GoogleButton({ back, page }: { back: string; page: string }) {
+export function GoogleButton({ back }: { back: string }) {
   const [busy, setBusy] = useState(false);
   return (
     <button
       type="button"
       disabled={busy}
-      className="btn h-10 w-full"
+      className="btn h-11 w-full text-base"
       onClick={async () => {
         setBusy(true);
         const voltar = `?voltar=${encodeURIComponent(back)}`;
-        const left = await leave(authClient.signIn.social({ provider: "google", callbackURL: back, newUserCallbackURL: `/bem-vindo${voltar}`, errorCallbackURL: `${page}${voltar}` }));
+        const left = await leave(authClient.signIn.social({ provider: "google", callbackURL: back, newUserCallbackURL: `/bem-vindo${voltar}`, errorCallbackURL: `/entrar${voltar}` }));
         if (!left) setBusy(false);
       }}
     >
@@ -56,23 +58,13 @@ export function GoogleButton({ back, page }: { back: string; page: string }) {
   );
 }
 
-/** Vincular ou desvincular, nas configurações. */
-export function GooglePanel({ linked, hasPassword, enabled, error }: { linked: boolean; hasPassword: boolean; enabled: boolean; error?: string }) {
-  const app = useApp();
+/** Situação do Google nas configurações. Só contas antigas ainda precisam vincular. */
+export function GooglePanel({ linked, enabled, error }: { linked: boolean; enabled: boolean; error?: string }) {
   const [busy, setBusy] = useState(false);
-
   async function link() {
     setBusy(true);
     if (!(await leave(authClient.linkSocial({ provider: "google", callbackURL: "/configuracoes#google", errorCallbackURL: "/configuracoes" })))) setBusy(false);
   }
-  async function unlink() {
-    const sure = await app.confirm({ title: "Desvincular o Google?", description: "Você passa a entrar só com a senha.", action: "Desvincular" });
-    if (!sure) return;
-    setBusy(true);
-    await report(unlinkGoogle(), "Google desvinculado.");
-    setBusy(false);
-  }
-
   return (
     <div>
       {error && <p role="alert" className="mb-4 rounded-md border border-line px-3 py-2 text-[15px] text-orange">{googleMessage(error)}</p>}
@@ -81,13 +73,13 @@ export function GooglePanel({ linked, hasPassword, enabled, error }: { linked: b
           <p className="flex items-center gap-2 font-semibold text-ink"><GoogleLogo /> Google</p>
           <p className="mt-0.5 text-sm text-mute">
             {linked
-              ? hasPassword ? "Vinculado. Você pode entrar com o Google ou com a senha." : "Vinculado. Para desvincular, crie uma senha antes."
-              : enabled ? "Vincule para entrar sem digitar a senha." : "A entrada pelo Google ainda não foi configurada neste site."}
+              ? "Vinculado. É com ele que você entra no site."
+              : enabled
+                ? "Vincule agora: sem isso, você não consegue entrar de novo depois de sair."
+                : "A entrada pelo Google ainda não foi configurada neste site."}
           </p>
         </div>
-        {linked
-          ? hasPassword && <button type="button" disabled={busy} onClick={() => void unlink()} className="btn">Desvincular</button>
-          : enabled && <button type="button" disabled={busy} onClick={() => void link()} className="btn">{busy ? "Abrindo o Google…" : "Vincular Google"}</button>}
+        {!linked && enabled && <button type="button" disabled={busy} onClick={() => void link()} className="btn btn-green">{busy ? "Abrindo o Google…" : "Vincular Google"}</button>}
       </div>
     </div>
   );

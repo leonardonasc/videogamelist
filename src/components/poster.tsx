@@ -117,8 +117,10 @@ export function useGameMenu(game: GameCard): MenuEntry[] {
   ];
 }
 
-export function Poster({ game, eager }: { game: GameCard; eager?: boolean }) {
-  const { entryOf } = useApp();
+/** `platinum`: se a pessoa de quem se está falando platinou o jogo. Sem ele, vale a conta de quem está vendo. */
+export function Poster({ game, eager, platinum }: { game: GameCard; eager?: boolean; platinum?: boolean }) {
+  const { entryOf, library } = useApp();
+  const trophy = platinum ?? library?.platinums.includes(game.id) ?? false;
   const menu = useGameMenu(game);
   const { status } = entryOf(game.id);
   const [near, setNear] = useState(false);
@@ -145,6 +147,17 @@ export function Poster({ game, eager }: { game: GameCard; eager?: boolean }) {
             style={{ background: STATUS[status].color }}
           >
             <span className="sr-only">Na sua conta: {STATUS[status].label}</span>
+          </span>
+        )}
+        {/* O botão “…” ocupa o mesmo canto: com mouse ele cobre o troféu; no toque, onde fica sempre visível, o troféu sobe. */}
+        {trophy && (
+          <span
+            role="img"
+            aria-label="Platinado"
+            title="Platinado"
+            className="absolute right-1.5 bottom-1.5 rounded-full bg-[#14181c]/90 p-1 text-[#40bcf4] transition-opacity group-hover/poster:opacity-0 pointer-coarse:bottom-9 pointer-coarse:opacity-100"
+          >
+            <Trophy aria-hidden className="size-3.5" />
           </span>
         )}
         <MenuButton

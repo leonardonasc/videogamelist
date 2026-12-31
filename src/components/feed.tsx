@@ -35,7 +35,7 @@ export function Feed({ items }: { items: FeedItem[] }) {
             <p className="text-[15px]"><UserLink user={item.user} /> <Sentence item={item} /></p>
             {item.log?.body && <div className="mt-2"><ReviewBody review={item.log} clamp /></div>}
           </div>
-          {item.game && <div className="w-12 shrink-0"><Poster game={item.game} /></div>}
+          {item.game && <div className="w-12 shrink-0"><Poster game={item.game} platinum={item.platinum} /></div>}
           <div className="w-16 shrink-0 pt-1 text-right"><Ago date={item.createdAt} /></div>
         </li>
       ))}

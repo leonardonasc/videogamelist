@@ -15,7 +15,7 @@ export function DiaryRow({ log }: { log: Review }) {
     <ContextArea entries={menu}>
       <li className="flex items-center gap-3 py-2.5 sm:gap-4">
         <span className="w-8 text-center text-2xl text-ink tabular-nums">{Number(log.playedOn!.slice(8))}</span>
-        <div className="w-10 shrink-0"><Poster game={log.game} /></div>
+        <div className="w-10 shrink-0"><Poster game={log.game} platinum={log.platinum} /></div>
         <p className="min-w-0 flex-1 truncate font-serif text-lg font-bold">
           <Link href={`/review/${log.id}`} className="link">{log.game.name}</Link>{" "}
           <span className="font-sans text-sm font-normal text-mute">{year(log.game.releaseDate)}</span>

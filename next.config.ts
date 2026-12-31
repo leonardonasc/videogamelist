@@ -3,6 +3,8 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
+  // O cadastro com senha não existe mais: links antigos vão para a entrada pelo Google.
+  redirects: async () => [{ source: "/cadastro", destination: "/entrar", permanent: true }],
   images: {
     // As capas têm 600x900 e aparecem com ~125 px: servidas no tamanho certo, em WebP, pesam ~20x menos.
     remotePatterns: [

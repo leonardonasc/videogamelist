@@ -187,6 +187,24 @@ export async function getPlayersNow(appid: number): Promise<number | null> {
   }
 }
 
+/** Quanto das análises da Steam é positivo, somando todos os idiomas. */
+export async function getSteamReviews(appid: number): Promise<{ percent: number; total: number } | null> {
+  "use cache";
+  cacheLife("hours");
+  try {
+    const input = { ids: [{ appid }], context: { language: "brazilian", country_code: "BR" }, data_request: { include_reviews: true } };
+    const { response } = await getJson<{ response: { store_items?: { reviews?: { summary_filtered?: { review_count?: number; percent_positive?: number } } }[] } }>(
+      "Steam",
+      `${API}/IStoreBrowseService/GetItems/v1?input_json=${encodeURIComponent(JSON.stringify(input))}`,
+    );
+    const summary = response.store_items?.[0]?.reviews?.summary_filtered;
+    return summary?.review_count ? { percent: summary.percent_positive ?? 0, total: summary.review_count } : null;
+  } catch {
+    cacheLife("minutes");
+    return null;
+  }
+}
+
 /* ---------- sincronização ---------- */
 
 /** Uma casa decimal, como a Steam mostra. */

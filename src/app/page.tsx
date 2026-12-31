@@ -68,7 +68,7 @@ async function FriendsHome({ viewer, before }: { viewer: Viewer; before?: number
           <ul className="grid grid-cols-3 gap-2.5 sm:grid-cols-6">
             {latest.map((item) => (
               <li key={`${item.user.id}-${item.game.id}`} className="overflow-hidden rounded-[4px] bg-panel">
-                <Poster game={item.game} eager />
+                <Poster game={item.game} platinum={item.platinum} eager />
                 <div className="px-2 py-1.5 text-sm">
                   <UserLink user={item.user} className="link flex items-center gap-1.5 font-semibold">
                     <Avatar user={item.user} size={18} /> <span className="truncate">{item.user.name}</span>
@@ -138,7 +138,7 @@ async function Landing() {
             <br />
             Conte aos amigos o que vale a pena.
           </h1>
-          <Link href="/cadastro" className="btn btn-green mt-7 h-11 px-6 text-base">Criar conta grátis</Link>
+          <Link href="/entrar" className="btn btn-green mt-7 h-11 px-6 text-base">Criar conta grátis</Link>
         </div>
 
         <Section title="Populares" href="/jogos" className="mt-14">

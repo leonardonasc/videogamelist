@@ -63,7 +63,8 @@ export async function saveGames(external: ExternalGame[]): Promise<GameCard[]> {
   return [...new Set(external.map(key))].flatMap((k) => cards.get(k) ?? []);
 }
 
-type Browsed = { games: GameCard[]; more: boolean; partial?: boolean };
+/** `scores`: porcentagem de análises positivas na Steam, por id do jogo. */
+type Browsed = { games: GameCard[]; scores: Record<number, number>; more: boolean; partial?: boolean };
 
 async function browseCached(params: BrowseParams, limit?: number): Promise<Browsed> {
   "use cache";
@@ -71,7 +72,17 @@ async function browseCached(params: BrowseParams, limit?: number): Promise<Brows
   cacheTag("catalog");
   const { games, more, partial } = await provider.browse(params, limit);
   if (partial) cacheLife("minutes");
-  return { games: await saveGames(games), more, partial };
+  const cards = await saveGames(games);
+  return { games: cards, scores: await steamScores(cards), more, partial };
+}
+
+async function steamScores(cards: GameCard[]): Promise<Record<number, number>> {
+  if (!cards.length) return {};
+  const rows = await db
+    .select({ id: games.id, score: games.externalScore })
+    .from(games)
+    .where(and(inArray(games.id, cards.map((c) => c.id)), eq(games.source, "steam"), isNotNull(games.externalScore)));
+  return Object.fromEntries(rows.map((r) => [r.id, r.score!]));
 }
 
 /** Consulta o catálogo. `error` indica que a API falhou, o que é diferente de não achar nada. */
@@ -82,7 +93,7 @@ export async function browseGames(params: BrowseParams, limit?: number): Promise
     return { ...result, error: !!result.partial && !result.games.length };
   } catch (e) {
     console.error("[catálogo]", e instanceof Error ? e.message : e);
-    return { games: [], more: false, error: true };
+    return { games: [], scores: {}, more: false, error: true };
   }
 }
 

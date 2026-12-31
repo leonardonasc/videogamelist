@@ -151,6 +151,9 @@ export const companyHref = (name: string) => `/empresa/${encodeURIComponent(name
 export const plural = (n: number, one: string, many: string) =>
   `${n.toLocaleString("pt-BR")} ${n === 1 ? one : many}`;
 
+/** Só aceita caminhos internos, para o "voltar" não levar a outro site. */
+export const safePath = (path?: string) => (path && /^\/(?![/\\])/.test(path) ? path : "/");
+
 /** Id numérico vindo da URL, ou null se não for um inteiro que caiba no banco. */
 export function toId(raw: string) {
   const id = Number(raw);

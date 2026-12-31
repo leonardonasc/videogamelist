@@ -261,9 +261,10 @@ async function steamSearch({ query, genre, platform, sort, page }: BrowseParams,
   if (tag) url.searchParams.set("tags", String(tag));
   if (platform) url.searchParams.set("os", STEAM_OS[platform]);
 
-  const { results_html } = await getJson<{ results_html: string }>("Steam", url);
+  const { results_html, total_count } = await getJson<{ results_html: string; total_count: number }>("Steam", url);
   const ids = [...results_html.matchAll(/data-ds-appid="(\d+)"/g)].map((m) => Number(m[1]));
-  return [...new Set(ids)].slice(0, limit);
+  // Pacotes com vários jogos ficam de fora, então uma página incompleta não quer dizer que acabou.
+  return { ids: [...new Set(ids)].slice(0, limit), more: page * limit < total_count };
 }
 
 async function steamIds(params: BrowseParams, limit: number) {
@@ -272,7 +273,7 @@ async function steamIds(params: BrowseParams, limit: number) {
     steamSearch(params, limit, { developer: params.company }),
     steamSearch(params, limit, { publisher: params.company }),
   ]);
-  return [...new Set([...developed, ...published])];
+  return { ids: [...new Set([...developed.ids, ...published.ids])], more: developed.more || published.more };
 }
 
 /* ---------- Steam + Wikidata (sem chave) ---------- */
@@ -330,8 +331,9 @@ const openCatalog: Provider = {
     const onWikidata = !onSteam || (!platform && !!(query || company));
     const size = onSteam && onWikidata && limit === PAGE_SIZE ? PAGE_SIZE / 2 : limit;
     const sources = [
-      onSteam && steamIds(params, size).then(async (ids) => ({ games: await loadSteam(ids), more: ids.length >= size })),
-      onWikidata && searchWikidata(params, size).then(async (found) => ({ games: await loadWikidata(found), more: found.length >= size })),
+      onSteam && steamIds(params, size).then(async ({ ids, more }) => ({ games: await loadSteam(ids), more })),
+      // O Wikidata não diz o total, e os itens sem nome ou sem dados caem fora da página.
+      onWikidata && searchWikidata(params, size).then(async (found) => ({ games: await loadWikidata(found), more: found.length > size / 2 })),
     ].filter((s) => s !== false);
     const settled = await Promise.allSettled(sources);
     const ok = settled.flatMap((s) => (s.status === "fulfilled" ? s.value : []));
@@ -356,7 +358,7 @@ const openCatalog: Provider = {
   },
   companies: wikidataCompanies,
   fromSteam: loadSteam,
-  quick: async (query, limit) => loadSteam(await steamSearch({ query, sort: "populares", page: 1 }, limit)),
+  quick: async (query, limit) => loadSteam((await steamSearch({ query, sort: "populares", page: 1 }, limit)).ids),
 };
 
 export const provider: Provider = process.env.IGDB_CLIENT_ID && process.env.IGDB_CLIENT_SECRET ? igdb : openCatalog;

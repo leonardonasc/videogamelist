@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { GameSearch } from "@/components/game-search";
 import { PlatformFilter } from "@/components/platform";
 import { Poster } from "@/components/poster";
+import { SteamScore } from "@/components/steam-score";
 import { Empty, first, Pager, PageTitle, Pills, Section, toPage } from "@/components/ui";
 import { companyHref, GENRES, PLATFORMS, SORTS } from "@/lib/shared";
 import { browseGames, searchCompanies } from "@/server/games";
@@ -40,7 +41,7 @@ export default async function GamesPage({ searchParams }: PageProps<"/jogos">) {
   };
 
   const plain = !query && !genre && !platform && sort === "populares" && page === 1;
-  const [{ games, more, error }, trending] = await Promise.all([
+  const [{ games, scores, more, error }, trending] = await Promise.all([
     browseGames({ query: query.toLowerCase() || undefined, genre, platform: platform?.key, sort, page }),
     plain ? getTrending(6) : [],
   ]);
@@ -72,7 +73,7 @@ export default async function GamesPage({ searchParams }: PageProps<"/jogos">) {
       )}
       <Section title={query ? "Jogos encontrados" : SORTS.find((s) => s.key === sort)!.label}>
         {games.length ? (
-          <div className="poster-grid">{games.map((g, i) => <Poster key={g.id} game={g} eager={i < 14} />)}</div>
+          <div className="poster-grid">{games.map((g, i) => <div key={g.id}><Poster game={g} eager={i < 14} /><SteamScore score={scores[g.id]} /></div>)}</div>
         ) : (
           <Empty>
             {error

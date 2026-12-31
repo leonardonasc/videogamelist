@@ -96,6 +96,8 @@ export const STEAM_SORTS = [
 ] as const;
 
 const isPerfect = and(gt(steamGames.total, 0), eq(steamGames.unlocked, steamGames.total));
+/** Platinado e visível no perfil. */
+export const isPlatinum = and(visible, isPerfect)!;
 
 /** Com `perfect`, só as platinas: jogos com todas as conquistas. */
 export async function getSteamGames(userId: string, opts: { sort: (typeof STEAM_SORTS)[number]["key"]; perfect?: boolean; limit: number; offset?: number }) {

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { FavoritesEditor, PasswordForm, ProfileForm } from "@/components/settings";
+import { FavoritesEditor, ProfileForm } from "@/components/settings";
 import { BannerButton } from "@/components/banner";
 import { GooglePanel } from "@/components/google";
 import { ClearGames, ManageGames } from "@/components/manage-games";
@@ -50,11 +50,10 @@ export default async function SettingsPage({ searchParams }: PageProps<"/configu
         <FavoritesEditor key={favorites.map((f) => f.game.id).join()} initial={favorites.map((f) => f.game)} />
       </Section>
       <div id="google" className="scroll-mt-20">
-        <Section title="Entrar com o Google">
-          <GooglePanel linked={methods.google} hasPassword={methods.password} enabled={googleEnabled} error={first(query.error)} />
+        <Section title="Entrada no site">
+          <GooglePanel linked={methods.google} enabled={googleEnabled} error={first(query.error)} />
         </Section>
       </div>
-      <Section title="Senha"><PasswordForm key={String(methods.password)} exists={methods.password} /></Section>
     </div>
   );
 }

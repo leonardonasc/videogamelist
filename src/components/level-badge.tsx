@@ -25,7 +25,7 @@ export function LevelBadge({ games }: { games: number }) {
   const percent = next ? Math.floor(((games - level.from) / (next.from - level.from)) * 100) : 100;
   return (
     <Popover.Root>
-      <Popover.Trigger aria-label={`Nível ${level.label}: ver todos os níveis`} className="flex items-center gap-1.5 rounded-full bg-raised py-0.5 pr-3 pl-1.5 text-sm font-semibold text-ink hover:brightness-110">
+      <Popover.Trigger aria-label={`Nível ${level.label}: ver todos os níveis`} className="flex items-center gap-1.5 rounded py-0.5 text-sm font-semibold text-ink hover:brightness-110">
         <Emblem level={level} size={28} /> {level.label}
       </Popover.Trigger>
       <Popover.Portal>

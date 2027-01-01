@@ -6,6 +6,7 @@ import { Poster } from "@/components/poster";
 import { LikedMark, Stars } from "@/components/stars";
 import { Empty, first, Pager, Pills, toPage } from "@/components/ui";
 import { STATUS, STATUSES } from "@/lib/shared";
+import { hasLastPlayed } from "@/server/achievements";
 import { getViewer } from "@/server/auth";
 import { getLibrary, getUser, getUserStats, LIBRARY_SORTS } from "@/server/queries";
 
@@ -16,7 +17,9 @@ export default async function LibraryPage({ params, searchParams }: PageProps<"/
   const user = await getUser(username);
   if (!user) notFound();
   const status = STATUSES.find((s) => STATUS[s].path === first(query.status));
-  const sort = LIBRARY_SORTS.find((s) => s.key === first(query.ordem))?.key ?? "recentes";
+  const dated = await hasLastPlayed(user.id);
+  const sorts = LIBRARY_SORTS.filter((s) => s.key !== "jogados" || dated);
+  const sort = sorts.find((s) => s.key === first(query.ordem))?.key ?? "recentes";
   const page = toPage(query.pagina);
   const search = (first(query.q) ?? "").trim().slice(0, 80);
   const [items, stats] = await Promise.all([
@@ -46,7 +49,7 @@ export default async function LibraryPage({ params, searchParams }: PageProps<"/
             ...STATUSES.map((s) => ({ href: href(STATUS[s].path), label: `${STATUS[s].label} ${stats.byStatus[s]}`, active: s === status })),
           ]}
         />
-        <Pills items={LIBRARY_SORTS.map((s) => ({ href: href(path, s.key), label: s.label, active: s.key === sort }))} />
+        <Pills items={sorts.map((s) => ({ href: href(path, s.key), label: s.label, active: s.key === sort }))} />
       </div>
       {items.length ? (
         <ul className="poster-grid">

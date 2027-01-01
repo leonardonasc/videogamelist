@@ -28,6 +28,9 @@ import { steamEnabled } from "./steam";
 const platinum = isNotNull(steamGames.gameId).mapWith(Boolean);
 const platinumOf = (userId: AnyPgColumn, gameId: AnyPgColumn) => and(eq(steamGames.userId, userId), eq(steamGames.gameId, gameId), isPlatinum);
 
+/** O mesmo jogo na Steam, platinado ou não, para saber quando foi jogado. */
+const onSteam = alias(steamGames, "on_steam");
+
 const userCard = { id: user.id, name: user.name, username: user.username, image: user.image };
 /** Um jogo está na coleção se tem status, nota ou horas (o que vem da Steam); só curtir não basta. */
 const inLibrary = or(isNotNull(entries.status), isNotNull(entries.rating), gt(entries.hours, 0))!;
@@ -519,6 +522,8 @@ export async function getEntry(userId: string, gameId: number) {
 
 export const LIBRARY_SORTS = [
   { key: "recentes", label: "Atualizados por último" },
+  /** Só aparece para quem tem datas da Steam ou de conquistas (hasLastPlayed). */
+  { key: "jogados", label: "Jogados por último" },
   { key: "nota", label: "Maior nota" },
   { key: "nome", label: "Nome" },
   { key: "lancamento", label: "Lançamento" },
@@ -531,6 +536,8 @@ export async function getLibrary(
 ) {
   const name = normalize(opts.query ?? "").replaceAll(" ", "");
   const order = {
+    // Sem a data da Steam, a última conquista é a melhor aproximação.
+    jogados: sql`coalesce(${onSteam.lastPlayedAt}, (select max(${unlocks.unlockedAt}) from ${unlocks} where ${unlocks.userId} = ${onSteam.userId} and ${unlocks.gameId} = ${onSteam.gameId})) desc nulls last`,
     nota: sql`${entries.rating} desc nulls last`,
     nome: asc(games.name),
     lancamento: sql`${games.releaseDate} desc nulls last`,
@@ -541,6 +548,8 @@ export async function getLibrary(
     .from(entries)
     .innerJoin(games, eq(games.id, entries.gameId))
     .leftJoin(steamGames, platinumOf(entries.userId, entries.gameId))
+    // O que é escondido ou privado na Steam não revela quando foi jogado.
+    .leftJoin(onSteam, and(eq(onSteam.userId, entries.userId), eq(onSteam.gameId, entries.gameId), inArray(onSteam.visibility, ["auto", "shown"])))
     .where(
       and(
         eq(entries.userId, userId),

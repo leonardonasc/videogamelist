@@ -123,6 +123,17 @@ export async function getSteamGames(userId: string, opts: { sort: (typeof STEAM_
     .offset(opts.offset ?? 0);
 }
 
+/** Se dá para saber quando a pessoa jogou: pela data da Steam, que falta em muitas contas, ou pelas conquistas. */
+export async function hasLastPlayed(userId: string) {
+  const rows = await db
+    .select({ gameId: steamGames.gameId })
+    .from(steamGames)
+    .leftJoin(unlocks, and(eq(unlocks.userId, steamGames.userId), eq(unlocks.gameId, steamGames.gameId), isNotNull(unlocks.unlockedAt)))
+    .where(and(eq(steamGames.userId, userId), visible, or(isNotNull(steamGames.lastPlayedAt), isNotNull(unlocks.unlockedAt))))
+    .limit(1);
+  return rows.length > 0;
+}
+
 /** Progresso de uma pessoa em um jogo, ou null se ele não veio da Steam dela. */
 export async function getProgress(userId: string, gameId: number) {
   const [progress] = await db

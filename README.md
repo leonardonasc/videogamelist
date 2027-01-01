@@ -44,6 +44,14 @@ As páginas dos jogos mostram as conquistas da Steam sem configurar nada. Para c
 - Jogos privados na Steam: a API não diz quais são. O site esconde os que ela deixa de listar e os que negam as conquistas quando o resto do perfil é público. O que escapar pode ser removido à mão. A biblioteca de quem criou a chave aparentemente vem inteira, mesmo com o perfil privado.
 - A leitura se repete sozinha depois de 6 horas, enquanto a pessoa usa o site, e só confere as conquistas do que foi jogado desde a última vez.
 
+### Perfil
+
+- **Ordem das seções**: a pessoa arrasta pela alça ao lado do título (ou usa as setas do teclado). Seções novas entram em `PROFILE_SECTIONS`, em `src/lib/shared.ts`.
+- **Cor**: só o matiz é gravado; claridade e saturação são fixas, para o texto continuar legível nos dois temas.
+- **Nível**: vem da quantidade de jogos na conta. As faixas ficam em `LEVELS`, em `src/lib/shared.ts`.
+- **Plataformas**: contam a plataforma escolhida em cada jogo já jogado; sem escolha, só entra se o jogo saiu em uma única.
+- **Calendário**: soma conquistas desbloqueadas, registros do diário e trocas de status de cada dia.
+
 O banner do perfil guarda só qual imagem de qual jogo usar; nenhum arquivo vai para o banco.
 
 ## Comandos

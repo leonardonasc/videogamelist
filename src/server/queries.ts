@@ -16,6 +16,7 @@ import {
   logs,
   notifications,
   steamGames,
+  unlocks,
   user,
 } from "@/db/schema";
 import { type GameCard, normalize, type StatusKey, type UserCard } from "@/lib/shared";
@@ -49,6 +50,8 @@ export async function getUser(username: string) {
       createdAt: user.createdAt,
       bannerUrl: user.bannerUrl,
       bannerPosition: user.bannerPosition,
+      hue: user.profileHue,
+      order: user.profileOrder,
       bannerGame: { ...gameCard, backdropUrl: games.backdropUrl, screenshots: games.screenshots },
     })
     .from(user)
@@ -416,27 +419,78 @@ export async function getUserStats(userId: string) {
   };
 }
 
+/** Gêneros ou estúdios mais frequentes entre os jogos que a pessoa já jogou. */
+function topLabels(userId: string, column: AnyPgColumn, limit: number) {
+  return db
+    .select({ label: sql<string>`unnest(${column})`, n: count(), rating: avg(entries.rating).mapWith(Number) })
+    .from(entries)
+    .innerJoin(games, eq(games.id, entries.gameId))
+    .where(and(eq(entries.userId, userId), played))
+    .groupBy(sql`1`)
+    .orderBy(desc(count()), sql`1`)
+    .limit(limit);
+}
+
+/** O que a pessoa joga e onde, para o resumo do perfil. */
+export async function getUserTaste(userId: string) {
+  "use cache";
+  cacheLife("minutes");
+  cacheTag(`user-stats:${userId}`);
+  // Sem plataforma escolhida, só dá para ter certeza quando o jogo saiu em uma só.
+  const platform = sql<string>`coalesce(${entries.platform}, case when cardinality(${games.platforms}) = 1 then ${games.platforms}[1] end)`;
+  const [genres, platforms] = await Promise.all([
+    topLabels(userId, games.genres, 6),
+    db
+      .select({ name: platform, n: count() })
+      .from(entries)
+      .innerJoin(games, eq(games.id, entries.gameId))
+      .where(and(eq(entries.userId, userId), played, isNotNull(platform)))
+      .groupBy(sql`1`)
+      .orderBy(desc(count()), sql`1`),
+  ]);
+  return { genres, platforms };
+}
+
+/** Semanas do calendário de atividade: cabem 53 em um ano. */
+const CALENDAR_WEEKS = 53;
+
+/**
+ * Atividade por dia no último ano: conquistas desbloqueadas, registros do diário e trocas de status.
+ * As semanas começam no domingo e a última termina hoje.
+ */
+export async function getActivityCalendar(userId: string) {
+  "use cache";
+  cacheLife("minutes");
+  cacheTag(`user-stats:${userId}`);
+  const zone = "America/Sao_Paulo";
+  const today = new Date(`${new Date().toLocaleDateString("sv-SE", { timeZone: zone })}T00:00:00Z`);
+  const length = (CALENDAR_WEEKS - 1) * 7 + today.getUTCDay() + 1;
+  const dates = Array.from({ length }, (_, i) => new Date(today.getTime() - (length - 1 - i) * 86_400_000).toISOString().slice(0, 10));
+  const { rows } = await db.execute<{ day: string; n: number }>(sql`
+    select day::text as day, count(*)::int as n from (
+      select (${unlocks.unlockedAt} at time zone ${zone})::date as day from ${unlocks} where ${unlocks.userId} = ${userId}
+      union all
+      select coalesce(${logs.playedOn}, (${logs.createdAt} at time zone ${zone})::date) from ${logs} where ${logs.userId} = ${userId}
+      union all
+      select (${activities.createdAt} at time zone ${zone})::date from ${activities} where ${activities.userId} = ${userId} and ${activities.type} = 'status'
+    ) as events
+    where day >= ${dates[0]}::date
+    group by day`);
+  const counts = new Map(rows.map((r) => [r.day, r.n]));
+  return dates.map((date) => ({ date, n: counts.get(date) ?? 0 }));
+}
+export type ActivityDay = Awaited<ReturnType<typeof getActivityCalendar>>[number];
+
 /** Recortes mais pesados, usados só na página de estatísticas. */
 export async function getUserBreakdown(userId: string) {
   "use cache";
   cacheLife("minutes");
   cacheTag(`user-stats:${userId}`);
   const mine = and(eq(entries.userId, userId), played);
-  const top = (column: AnyPgColumn) => {
-    const label = sql<string>`unnest(${column})`;
-    return db
-      .select({ label, n: count(), rating: avg(entries.rating).mapWith(Number) })
-      .from(entries)
-      .innerJoin(games, eq(games.id, entries.gameId))
-      .where(mine)
-      .groupBy(sql`1`)
-      .orderBy(desc(count()), sql`1`)
-      .limit(10);
-  };
   const releaseYear = sql<number>`extract(year from ${games.releaseDate})::int`;
   const [genres, developers, years, longest] = await Promise.all([
-    top(games.genres),
-    top(games.developers),
+    topLabels(userId, games.genres, 10),
+    topLabels(userId, games.developers, 10),
     db
       .select({ year: releaseYear, n: count() })
       .from(entries)

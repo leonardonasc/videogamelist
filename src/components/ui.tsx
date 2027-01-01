@@ -3,17 +3,22 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 /** Seção com o título fino e a linha embaixo, padrão da interface toda. */
-export function Section({ title, href, more = "Ver mais", children, className = "" }: {
+export function Section({ title, href, more = "Ver mais", lead, children, className = "" }: {
   title: ReactNode;
   href?: string;
   more?: string;
+  /** Controle antes do título. */
+  lead?: ReactNode;
   children: ReactNode;
   className?: string;
 }) {
   return (
     <section className={`mt-10 ${className}`}>
       <div className="mb-3 flex items-baseline justify-between gap-4 border-b border-line pb-1.5">
-        <h2 className="text-[15px] font-semibold text-ink">{href ? <Link href={href} className="hover:text-blue">{title}</Link> : title}</h2>
+        <div className="flex min-w-0 items-baseline">
+          {lead}
+          <h2 className="text-[15px] font-semibold text-ink">{href ? <Link href={href} className="hover:text-blue">{title}</Link> : title}</h2>
+        </div>
         {href && <Link href={href} className="text-sm whitespace-nowrap text-mute hover:text-blue">{more}</Link>}
       </div>
       {children}

@@ -1,7 +1,10 @@
 import { Trophy } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import type { ReactNode } from "react";
 import { UnlockItem } from "@/components/achievements";
+import { ActivityCalendar, GenreBars } from "@/components/profile-charts";
+import { DragHandle, ProfileSections } from "@/components/profile-sections";
 import { Feed } from "@/components/feed";
 import { ListCard } from "@/components/list-card";
 import { Poster } from "@/components/poster";
@@ -9,17 +12,17 @@ import { ReviewCard } from "@/components/review";
 import { Histogram, LikedMark, Stars } from "@/components/stars";
 import { Backdrop, Empty, Section } from "@/components/ui";
 import { Avatar, UserLink } from "@/components/user";
-import { formatHours, plural, STATUS, STATUSES } from "@/lib/shared";
+import { formatHours, plural, PROFILE_SECTIONS, type ProfileSection, sectionOrder, STATUS, STATUSES } from "@/lib/shared";
 import { getViewer } from "@/server/auth";
 import { getSteamGames, getSteamSummary, getUnlocks } from "@/server/achievements";
-import { getFavorites, getFeed, getFriendIds, getLibrary, getLists, getReviews, getUser, getUsers, getUserStats } from "@/server/queries";
+import { getActivityCalendar, getFavorites, getFeed, getFriendIds, getLibrary, getLists, getReviews, getUser, getUsers, getUserStats, getUserTaste } from "@/server/queries";
 
 export default async function ProfilePage({ params }: PageProps<"/u/[username]">) {
   const [viewer, { username }] = await Promise.all([getViewer(), params]);
   const user = await getUser(username);
   if (!user) notFound();
   const friendIds = await getFriendIds(user.id);
-  const [favorites, playing, recent, reviews, lists, stats, friends, activity, steam, platinums, recentUnlocks, rarest] = await Promise.all([
+  const [favorites, playing, recent, reviews, lists, stats, friends, activity, steam, platinums, recentUnlocks, rarest, taste, calendar] = await Promise.all([
     getFavorites(user.id),
     getLibrary(user.id, { status: "playing", limit: 4 }),
     getLibrary(user.id, { limit: 4 }),
@@ -32,76 +35,90 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
     getSteamGames(user.id, { sort: "recentes", perfect: true, limit: 8 }),
     getUnlocks(user.id, "recentes", 6),
     getUnlocks(user.id, "raras", 5),
+    getUserTaste(user.id),
+    getActivityCalendar(user.id),
   ]);
   const base = `/u/${user.username}`;
   const mine = viewer?.id === user.id;
   const row = "grid grid-cols-4 gap-2.5";
+  const grip = mine && <DragHandle />;
+  const sections: Record<ProfileSection, { label: string; node: ReactNode }> = {
+    favoritos: { label: "Jogos favoritos", node: (
+      <Section lead={grip} title="Jogos favoritos">
+        {favorites.length ? (
+          <div className={row}>{favorites.map((f) => <Poster key={f.game.id} game={f.game} platinum={f.platinum} eager />)}</div>
+        ) : (
+          <p className="text-[15px]">
+            {mine ? <>Escolha até quatro em <Link href="/configuracoes" className="link font-semibold">Configurações</Link>, ou clique com o botão direito em um jogo.</> : "Nenhum favorito ainda."}
+          </p>
+        )}
+      </Section>
+    ) },
+    jogando: { label: "Jogando agora", node: playing.length > 0 && (
+      <Section lead={grip} title="Jogando agora" href={`${base}/jogos?status=jogando`}>
+        <div className={row}>{playing.map((e) => <Poster key={e.game.id} game={e.game} platinum={e.platinum} />)}</div>
+      </Section>
+    ) },
+    platinas: { label: "Platinas", node: steam && (
+      <Section lead={grip} title="Platinas" href={`${base}/conquistas?mostrar=platinas`} more={plural(steam.perfect, "jogo", "jogos")}>
+        {platinums.length ? (
+          <ul className={row}>
+            {platinums.map((p) => (
+              <li key={p.game.id}>
+                <Poster game={p.game} platinum />
+                <p className="mt-1 flex items-center gap-1.5 text-sm"><Trophy aria-hidden className="size-3.5 text-orange" />{plural(p.total, "conquista", "conquistas")}</p>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-[15px]">Nenhum jogo com todas as conquistas ainda.</p>
+        )}
+      </Section>
+    ) },
+    conquistas: { label: "Conquistas", node: steam ? (
+      <Section lead={grip} title="Conquistas recentes" href={`${base}/conquistas`} more={`Todas as ${steam.unlocked.toLocaleString("pt-BR")}`}>
+        {recentUnlocks.length ? (
+          <ul className="grid gap-x-8 gap-y-3 sm:grid-cols-2">{recentUnlocks.map((u) => <UnlockItem key={`${u.game.id}-${u.key}`} unlock={u} />)}</ul>
+        ) : (
+          <p className="text-[15px]">Nenhuma conquista desbloqueada ainda.</p>
+        )}
+      </Section>
+    ) : mine && (
+      <Section lead={grip} title="Conquistas e platinas">
+        <p className="text-[15px]"><Link href="/configuracoes#steam" className="link font-semibold">Conecte sua Steam</Link> para mostrar aqui o que você desbloqueou e os jogos que platinou.</p>
+      </Section>
+    ) },
+    atualizados: { label: "Atualizados por último", node: (
+      <Section lead={grip} title="Atualizados por último" href={`${base}/jogos`}>
+        {recent.length ? (
+          <ul className={row}>
+            {recent.map((e) => (
+              <li key={e.game.id}>
+                <Poster game={e.game} platinum={e.platinum} />
+                <p className="mt-1 truncate text-sm">{e.rating ? <Stars rating={e.rating} /> : e.status ? STATUS[e.status].label : e.hours !== null && formatHours(e.hours)} <LikedMark liked={e.liked} /></p>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <Empty>Nenhum jogo na conta ainda.</Empty>
+        )}
+      </Section>
+    ) },
+    reviews: {
+      label: "Reviews recentes",
+      node: reviews.length > 0 && <Section lead={grip} title="Reviews recentes" href={`${base}/reviews`}>{reviews.map((r) => <ReviewCard key={r.id} review={r} />)}</Section>,
+    },
+    atividade: { label: "Atividade", node: activity.length > 0 && <Section lead={grip} title="Atividade"><Feed items={activity} /></Section> },
+  };
   return (
     <>
       {!user.banner && <Backdrop dim url={favorites[0]?.backdropUrl ?? null} />}
       <div className="relative grid gap-x-12 md:grid-cols-[minmax(0,1fr)_240px]">
         <div>
-          <Section title="Jogos favoritos">
-            {favorites.length ? (
-              <div className={row}>{favorites.map((f) => <Poster key={f.game.id} game={f.game} platinum={f.platinum} eager />)}</div>
-            ) : (
-              <p className="text-[15px]">
-                {mine ? <>Escolha até quatro em <Link href="/configuracoes" className="link font-semibold">Configurações</Link>, ou clique com o botão direito em um jogo.</> : "Nenhum favorito ainda."}
-              </p>
-            )}
-          </Section>
-          {playing.length > 0 && (
-            <Section title="Jogando agora" href={`${base}/jogos?status=jogando`}>
-              <div className={row}>{playing.map((e) => <Poster key={e.game.id} game={e.game} platinum={e.platinum} />)}</div>
-            </Section>
-          )}
-          {steam ? (
-            <>
-              <Section title="Platinas" href={`${base}/conquistas?mostrar=platinas`} more={plural(steam.perfect, "jogo", "jogos")}>
-                {platinums.length ? (
-                  <ul className={row}>
-                    {platinums.map((p) => (
-                      <li key={p.game.id}>
-                        <Poster game={p.game} platinum />
-                        <p className="mt-1 flex items-center gap-1.5 text-sm"><Trophy aria-hidden className="size-3.5 text-orange" />{plural(p.total, "conquista", "conquistas")}</p>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="text-[15px]">Nenhum jogo com todas as conquistas ainda.</p>
-                )}
-              </Section>
-              <Section title="Conquistas recentes" href={`${base}/conquistas`} more={`Todas as ${steam.unlocked.toLocaleString("pt-BR")}`}>
-                {recentUnlocks.length ? (
-                  <ul className="grid gap-x-8 gap-y-3 sm:grid-cols-2">{recentUnlocks.map((u) => <UnlockItem key={`${u.game.id}-${u.key}`} unlock={u} />)}</ul>
-                ) : (
-                  <p className="text-[15px]">Nenhuma conquista desbloqueada ainda.</p>
-                )}
-              </Section>
-            </>
-          ) : (
-            mine && (
-              <Section title="Conquistas e platinas">
-                <p className="text-[15px]"><Link href="/configuracoes#steam" className="link font-semibold">Conecte sua Steam</Link> para mostrar aqui o que você desbloqueou e os jogos que platinou.</p>
-              </Section>
-            )
-          )}
-          <Section title="Atualizados por último" href={`${base}/jogos`}>
-            {recent.length ? (
-              <ul className={row}>
-                {recent.map((e) => (
-                  <li key={e.game.id}>
-                    <Poster game={e.game} platinum={e.platinum} />
-                    <p className="mt-1 truncate text-sm">{e.rating ? <Stars rating={e.rating} /> : e.status ? STATUS[e.status].label : e.hours !== null && formatHours(e.hours)} <LikedMark liked={e.liked} /></p>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <Empty>Nenhum jogo na conta ainda.</Empty>
-            )}
-          </Section>
-          {reviews.length > 0 && <Section title="Reviews recentes" href={`${base}/reviews`}>{reviews.map((r) => <ReviewCard key={r.id} review={r} />)}</Section>}
-          {activity.length > 0 && <Section title="Atividade"><Feed items={activity} /></Section>}
+          <ProfileSections
+            order={sectionOrder(user.order)}
+            sections={PROFILE_SECTIONS.flatMap((key) => (sections[key].node ? { key, ...sections[key] } : []))}
+          />
         </div>
         <aside>
           {user.bio && <Section title="Bio"><p className="prose-text">{user.bio}</p></Section>}
@@ -124,6 +141,10 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
               <ul className="space-y-3">{rarest.map((u) => <UnlockItem key={`${u.game.id}-${u.key}`} unlock={u} />)}</ul>
             </Section>
           )}
+          {taste.genres.length > 0 && (
+            <Section title="Gêneros mais jogados" href={`${base}/estatisticas`} more="Ver mais"><GenreBars genres={taste.genres} /></Section>
+          )}
+          <Section title="Calendário" href={`${base}/estatisticas#calendario`} more="Ano todo"><ActivityCalendar days={calendar} weeks={18} /></Section>
           {friends.length > 0 && (
             <Section title="Amigos" href={`${base}/amigos`} more="Todos">
               <div className="flex flex-wrap gap-1.5">

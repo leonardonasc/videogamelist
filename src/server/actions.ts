@@ -22,7 +22,7 @@ import {
   unlocks,
   user,
 } from "@/db/schema";
-import { MAX_FAVORITES, platformChoices, STATUSES } from "@/lib/shared";
+import { MAX_FAVORITES, platformChoices, PROFILE_SECTIONS, STATUSES } from "@/lib/shared";
 import { canChooseUsername, getViewer, type Viewer } from "./auth";
 import { bannerImages } from "./queries";
 import { onlyImported, toHours } from "./steam";
@@ -615,6 +615,25 @@ export async function setBanner(input: z.input<typeof bannerInput>) {
         updatedAt: new Date(),
       })
       .where(eq(user.id, viewer.id));
+    touchProfile(viewer);
+  });
+}
+
+const hueInput = z.number().int().min(0).max(359).nullable();
+
+/** Só o matiz é escolhido: claridade e saturação são do tema, para o texto continuar legível. */
+export async function setProfileHue(input: number | null) {
+  return act(hueInput, input, async (profileHue, viewer) => {
+    await db.update(user).set({ profileHue, updatedAt: new Date() }).where(eq(user.id, viewer.id));
+    touchProfile(viewer);
+  });
+}
+
+const orderInput = z.array(z.enum(PROFILE_SECTIONS)).refine((keys) => new Set(keys).size === keys.length, "Seção repetida.");
+
+export async function setProfileOrder(input: z.input<typeof orderInput>) {
+  return act(orderInput, input, async (profileOrder, viewer) => {
+    await db.update(user).set({ profileOrder, updatedAt: new Date() }).where(eq(user.id, viewer.id));
     touchProfile(viewer);
   });
 }

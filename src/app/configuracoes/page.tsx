@@ -4,6 +4,7 @@ import { FavoritesEditor, ProfileForm } from "@/components/settings";
 import { BannerButton } from "@/components/banner";
 import { GooglePanel } from "@/components/google";
 import { ClearGames, ManageGames } from "@/components/manage-games";
+import { ColorButton } from "@/components/profile-color";
 import { SteamPanel } from "@/components/steam";
 import { first, PageTitle, Section } from "@/components/ui";
 import { getSteamAccount } from "@/server/achievements";
@@ -34,6 +35,10 @@ export default async function SettingsPage({ searchParams }: PageProps<"/configu
           {profile.banner ? <>Seu perfil usa a arte de <span className="text-ink">{profile.banner.gameName}</span>.</> : "Coloque no topo do perfil a arte de um dos seus jogos."}
         </p>
         <BannerButton current={profile.banner} className="btn" />
+      </Section>
+      <Section title="Cor do perfil">
+        <p className="mb-4 text-[15px]">Todo mundo que abrir seu perfil vê as páginas dele nessa cor.</p>
+        <ColorButton current={profile.hue} label="Escolher cor" className="btn" />
       </Section>
       <div id="steam" className="scroll-mt-20">
         <Section title="Steam"><SteamPanel account={steam} unread={unread} enabled={steamEnabled} result={first(query.steam)} /></Section>

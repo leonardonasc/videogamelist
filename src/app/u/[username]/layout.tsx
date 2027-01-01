@@ -2,13 +2,17 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BannerButton } from "@/components/banner";
+import { ColorButton } from "@/components/profile-color";
+import { GameColors } from "@/components/game-theme";
+import { LevelBadge } from "@/components/level-badge";
+import { PlatformChips, SteamIcon } from "@/components/platform-icon";
 import { FriendButton } from "@/components/social";
 import { ProfileTabs } from "@/components/tabs";
 import { ProfileBanner } from "@/components/ui";
 import { Avatar } from "@/components/user";
 import { getViewer } from "@/server/auth";
 import { getSteamSummary } from "@/server/achievements";
-import { getFriendIds, getFriendStates, getUser, getUserStats } from "@/server/queries";
+import { getFriendIds, getFriendStates, getUser, getUserStats, getUserTaste } from "@/server/queries";
 
 export async function generateMetadata({ params }: LayoutProps<"/u/[username]">): Promise<Metadata> {
   const user = await getUser((await params).username);
@@ -19,8 +23,9 @@ export default async function ProfileLayout({ params, children }: LayoutProps<"/
   const [viewer, { username }] = await Promise.all([getViewer(), params]);
   const user = await getUser(username);
   if (!user) notFound();
-  const [stats, friends, steam, states] = await Promise.all([
+  const [stats, taste, friends, steam, states] = await Promise.all([
     getUserStats(user.id),
+    getUserTaste(user.id),
     getFriendIds(user.id),
     getSteamSummary(user.id),
     viewer ? getFriendStates(viewer.id, [user.id]) : null,
@@ -36,11 +41,15 @@ export default async function ProfileLayout({ params, children }: LayoutProps<"/
   ];
   return (
     <div className="wrap">
+      {user.hue !== null && <GameColors hue={user.hue} bars />}
       {user.banner && <ProfileBanner url={user.banner.url} position={user.banner.position} />}
       <header className={`relative z-10 flex flex-wrap items-center gap-x-5 gap-y-4 ${user.banner ? "mt-40 rounded-md bg-bg/85 p-4 sm:mt-56" : "pt-10"}`}>
         <Avatar user={user} size={84} />
         <div className="min-w-0 flex-1 basis-56">
-          <h1 className="text-2xl font-bold break-words text-ink">{user.name}</h1>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <h1 className="min-w-0 text-2xl font-bold break-words text-ink">{user.name}</h1>
+            <LevelBadge games={stats.total} />
+          </div>
           <p className="text-[15px]">@{user.username}{user.location && ` · ${user.location}`}</p>
           {user.website && (
             <a href={user.website} target="_blank" rel="nofollow noreferrer" className="link block truncate text-sm">
@@ -48,13 +57,17 @@ export default async function ProfileLayout({ params, children }: LayoutProps<"/
             </a>
           )}
           {steam && (
-            <a href={steam.profileUrl} target="_blank" rel="nofollow noreferrer" className="link block truncate text-sm">Steam: {steam.personaName}</a>
+            <a href={steam.profileUrl} target="_blank" rel="nofollow noreferrer" aria-label={`Perfil na Steam: ${steam.personaName}`} title="Perfil na Steam" className="link mt-0.5 flex w-fit max-w-full items-center gap-1.5 text-sm">
+              <SteamIcon className="size-4 shrink-0" /> <span className="truncate">{steam.personaName}</span>
+            </a>
           )}
+          <PlatformChips platforms={taste.platforms} />
           <div className="mt-2">
             {viewer?.id === user.id ? (
               <div className="flex flex-wrap gap-2">
                 <Link href="/configuracoes" className="btn h-8">Editar perfil</Link>
                 <BannerButton current={user.banner} />
+                <ColorButton current={user.hue} />
               </div>
             ) : (
               states && <FriendButton user={{ id: user.id, name: user.name, username: user.username, image: user.image }} state={states[user.id]} />

@@ -40,6 +40,10 @@ export const user = pgTable("user", {
   bannerUrl: text("banner_url"),
   /** Altura do recorte, de 0 (topo) a 100 (base). */
   bannerPosition: smallint("banner_position").notNull().default(25),
+  /** Matiz OKLCH (0 a 359) que tinge o perfil; nulo usa as cores do site. */
+  profileHue: smallint("profile_hue"),
+  /** Ordem das seções do perfil. O que faltar aqui vai para o fim. */
+  profileOrder: text("profile_order").array().notNull().default(sql`'{}'`),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });

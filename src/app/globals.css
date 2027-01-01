@@ -122,6 +122,15 @@ html[data-theme="light"] {
   .menu-item {
     @apply flex cursor-default items-center gap-2.5 px-3 py-1.5 outline-none select-none data-[disabled]:opacity-50 data-[highlighted]:bg-[#40566c] data-[highlighted]:text-white data-[state=open]:bg-[#40566c] data-[state=open]:text-white;
   }
+  .hue-range {
+    @apply h-3 cursor-pointer appearance-none rounded-full;
+    &::-webkit-slider-thumb {
+      @apply size-6 appearance-none rounded-full border-4 border-white bg-[#14181c];
+    }
+    &::-moz-range-thumb {
+      @apply size-4 rounded-full border-4 border-white bg-[#14181c];
+    }
+  }
   .poster-grid {
     @apply grid grid-cols-[repeat(auto-fill,minmax(100px,1fr))] gap-2.5 sm:grid-cols-[repeat(auto-fill,minmax(125px,1fr))];
   }

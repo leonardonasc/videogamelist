@@ -322,6 +322,41 @@ await step("configurações: perfil e foto", async () => {
   assert.equal((await ana.request.get(photo)).headers()["content-type"], "image/webp");
 });
 
+await step("perfil: ordem das seções, cor e nível", async () => {
+  const profile = `/u/${anaName}`;
+  const sections = (page) => page.locator("[data-section]").evaluateAll((all) => all.map((s) => s.dataset.section));
+  const background = (page) => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  await ana.goto(profile);
+  await ana.waitForLoadState("networkidle");
+  const [first, second, ...rest] = await sections(ana);
+  const handle = ana.locator(`[data-section="${second}"] [data-grip]`);
+  await handle.scrollIntoViewIfNeeded();
+  const from = await handle.boundingBox();
+  await ana.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await ana.mouse.down();
+  const to = await ana.locator(`[data-section="${first}"]`).boundingBox();
+  await ana.mouse.move(from.x + 40, to.y + 5, { steps: 6 });
+  await ana.waitForTimeout(100);
+  const saved = ana.waitForResponse((r) => r.request().method() === "POST");
+  await ana.mouse.up();
+  await saved;
+  await ana.reload();
+  await ana.waitForLoadState("networkidle");
+  assert.deepEqual(await sections(ana), [second, first, ...rest]);
+  const plain = await background(ana);
+  await ana.getByRole("button", { name: "Cor do perfil" }).click();
+  await ana.getByRole("button", { name: "Roxo" }).click();
+  await ana.getByRole("button", { name: "Usar esta cor" }).click();
+  await toast(ana, "Cor do perfil atualizada.");
+  await bia.goto(profile);
+  await bia.waitForFunction((color) => getComputedStyle(document.body).backgroundColor !== color, plain);
+  await bia.waitForLoadState("networkidle");
+  assert.deepEqual((await sections(bia))[0], second);
+  assert.equal(await bia.locator("[data-grip]").count(), 0);
+  await bia.getByRole("button", { name: /^Nível/ }).click();
+  await bia.getByText(/^Faltam? .+ para/).waitFor();
+});
+
 await step("todas as abas do perfil, no computador e no celular", async () => {
   const profile = `/u/${anaName}`;
   const visits = [

@@ -12,6 +12,31 @@ export const STATUS: Record<StatusKey, { label: string; verb: string; color: str
 
 export const MAX_FAVORITES = 4;
 
+/** Seções do perfil que a pessoa pode reordenar, na ordem padrão. */
+export const PROFILE_SECTIONS = ["favoritos", "jogando", "platinas", "conquistas", "atualizados", "reviews", "atividade"] as const;
+export type ProfileSection = (typeof PROFILE_SECTIONS)[number];
+
+/** Ordem salva, sem chaves que não existem mais e com as que faltam no fim. */
+export const sectionOrder = (saved: string[]): ProfileSection[] => [
+  ...new Set([...saved.filter((s): s is ProfileSection => (PROFILE_SECTIONS as readonly string[]).includes(s)), ...PROFILE_SECTIONS]),
+];
+
+/** Nível do perfil pela quantidade de jogos na conta, do menor para o maior. */
+export const LEVELS = [
+  { from: 1, label: "Iniciante", color: "var(--c-mute)" },
+  { from: 5, label: "Curioso", color: "var(--c-text)" },
+  { from: 10, label: "Jogador", color: "var(--c-green)" },
+  { from: 25, label: "Entusiasta", color: "var(--c-blue)" },
+  { from: 50, label: "Colecionador", color: "var(--c-yellow)" },
+  { from: 100, label: "Veterano", color: "var(--c-orange)" },
+  { from: 250, label: "Mestre", color: "var(--c-red)" },
+  { from: 500, label: "Lenda", color: "var(--c-pink)" },
+  { from: 1000, label: "Mítico", color: "var(--c-ink)" },
+] as const;
+export type Level = (typeof LEVELS)[number];
+/** Nível de quem tem `games` jogos, ou undefined sem nenhum. */
+export const levelOf = (games: number): Level | undefined => LEVELS.findLast((l) => games >= l.from);
+
 /** Raridade pela porcentagem de jogadores da Steam que tem a conquista, da mais comum para a mais rara. */
 export const RARITIES = [
   { key: "comum", label: "Comum", plural: "Comuns", from: 50, color: "var(--c-bar)" },

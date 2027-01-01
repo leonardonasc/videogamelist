@@ -1,9 +1,10 @@
 import { notFound } from "next/navigation";
+import { ActivityCalendar } from "@/components/profile-charts";
 import { Poster } from "@/components/poster";
 import { Histogram } from "@/components/stars";
 import { Empty, Section } from "@/components/ui";
 import { STATUS, STATUSES } from "@/lib/shared";
-import { getUser, getUserBreakdown, getUserStats } from "@/server/queries";
+import { getActivityCalendar, getUser, getUserBreakdown, getUserStats } from "@/server/queries";
 
 const fmt = (n: number, digits = 0) => n.toLocaleString("pt-BR", { maximumFractionDigits: digits });
 
@@ -35,7 +36,7 @@ function Ranking({ rows }: { rows: { label: string; n: number; rating: number | 
 export default async function StatsPage({ params }: PageProps<"/u/[username]/estatisticas">) {
   const user = await getUser((await params).username);
   if (!user) notFound();
-  const [stats, breakdown] = await Promise.all([getUserStats(user.id), getUserBreakdown(user.id)]);
+  const [stats, breakdown, calendar] = await Promise.all([getUserStats(user.id), getUserBreakdown(user.id), getActivityCalendar(user.id)]);
   if (!stats.total && !stats.ratings.total) {
     return <div className="mt-6"><Empty>As estatísticas aparecem quando houver jogos na conta.</Empty></div>;
   }
@@ -79,6 +80,10 @@ export default async function StatsPage({ params }: PageProps<"/u/[username]/est
           </ul>
         </Section>
       )}
+
+      <div id="calendario" className="scroll-mt-20">
+        <Section title="Calendário de atividade"><ActivityCalendar days={calendar} /></Section>
+      </div>
 
       <div className="grid gap-x-12 md:grid-cols-2">
         <Section title="Distribuição das notas"><Histogram {...stats.ratings} /></Section>

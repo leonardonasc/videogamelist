@@ -322,7 +322,7 @@ await step("convite de amizade, notificação e aceite", async () => {
 
 await step("feed do amigo, curtida e comentário", async () => {
   await bia.goto("/");
-  await bia.getByRole("listitem").filter({ hasText: `${anaName} escreveu uma review de` }).waitFor();
+  await bia.getByRole("listitem").filter({ hasText: anaName }).filter({ hasText: "Metroidvania impecável." }).waitFor();
   await bia.waitForLoadState("networkidle");
   await shot(bia, "06-inicio");
   await bia.goto(reviewUrl);

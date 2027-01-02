@@ -1,4 +1,4 @@
-import { Heart, RotateCcw } from "lucide-react";
+import { Heart } from "lucide-react";
 import { STATUS, type StatusKey } from "@/lib/shared";
 
 const describe = (rating: number) => `Nota ${(rating / 2).toLocaleString("pt-BR")} de 5`;
@@ -16,10 +16,6 @@ export function Stars({ rating, className = "" }: { rating: number | null; class
 
 export function LikedMark({ liked }: { liked: boolean }) {
   return liked ? <Heart aria-label="Curtiu" className="inline size-3.5 shrink-0 fill-heart text-heart" /> : null;
-}
-
-export function ReplayMark({ replay }: { replay: boolean }) {
-  return replay ? <RotateCcw aria-label="Jogou de novo" className="inline size-3.5 text-mute" /> : null;
 }
 
 export function StatusLabel({ status }: { status: StatusKey | null }) {

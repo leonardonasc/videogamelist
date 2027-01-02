@@ -33,8 +33,8 @@ async function PopularPosters() {
   return popular.map((game) => <Poster key={game.id} game={game} />);
 }
 
-async function PopularReviews() {
-  const reviews = await getPopularReviews(3);
+async function PopularReviews({ viewerId }: { viewerId: string }) {
+  const reviews = await getPopularReviews(3, viewerId);
   if (!reviews.length) return null;
   return <Section title="Reviews populares">{reviews.map((r) => <ReviewCard key={r.id} review={r} />)}</Section>;
 }
@@ -43,7 +43,7 @@ async function FriendsHome({ viewer, before }: { viewer: Viewer; before?: number
   const friendIds = await getFriendIds(viewer.id);
   const limit = 25;
   const [feed, latest, playing] = await Promise.all([
-    getFeed({ userIds: [...friendIds, viewer.id] }, limit + 1, before),
+    getFeed({ userIds: [...friendIds, viewer.id], viewerId: viewer.id }, limit + 1, before),
     getFriendsLatest(friendIds, 6),
     getLibrary(viewer.id, { status: "playing", limit: 6 }),
   ]);
@@ -114,7 +114,7 @@ async function FriendsHome({ viewer, before }: { viewer: Viewer; before?: number
         </aside>
       </div>
 
-      <Suspense fallback={null}><PopularReviews /></Suspense>
+      <Suspense fallback={null}><PopularReviews viewerId={viewer.id} /></Suspense>
     </div>
   );
 }

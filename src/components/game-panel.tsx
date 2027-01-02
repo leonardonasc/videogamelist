@@ -9,7 +9,7 @@ import { PlatformSelect } from "./platform";
 import { useApp } from "./providers";
 import { StarInput } from "./star-input";
 
-const row = "flex w-full items-center justify-center gap-2 border-t border-line px-3 py-2.5 text-[15px] hover:text-ink";
+const row = "flex w-full items-center gap-2.5 border-t border-line px-4.5 py-2.5 text-left text-[15px] hover:text-ink";
 
 /** Painel de ações na página do jogo. */
 export function GamePanel({ game }: { game: GameCard }) {
@@ -40,7 +40,7 @@ export function GamePanel({ game }: { game: GameCard }) {
               className={`flex w-full items-center gap-2.5 rounded px-2.5 py-1.5 text-left text-[15px] ${active ? "bg-raised font-semibold text-ink" : "hover:bg-raised hover:text-ink"}`}
             >
               <span
-                className="size-2.5 rounded-full border-2"
+                className="mx-[3px] size-2.5 rounded-full border-2"
                 style={{ borderColor: STATUS[s].color, background: active ? STATUS[s].color : "transparent" }}
               />
               {STATUS[s].label}
@@ -74,7 +74,7 @@ export function GamePanel({ game }: { game: GameCard }) {
         <span className="mb-0.5 text-sm">{entry.rating ? "Sua nota" : "Dar nota"}</span>
         <StarInput value={entry.rating} onChange={(rating) => void app.updateEntry(game.id, { rating })} size={32} />
       </div>
-      <div className="flex items-center gap-2 border-t border-line px-3 py-2 text-sm">
+      <div className="flex items-center gap-2 border-t border-line px-4.5 py-2 text-sm">
         <span className="shrink-0">Joguei no</span>
         <PlatformSelect
           game={game}
@@ -88,7 +88,7 @@ export function GamePanel({ game }: { game: GameCard }) {
         />
       </div>
       {!!entry.hours && (
-        <p className="flex justify-between border-t border-line px-3 py-2.5 text-sm">
+        <p className="flex justify-between border-t border-line px-4.5 py-2.5 text-sm">
           Tempo de jogo <span className="font-semibold text-ink tabular-nums">{formatHours(entry.hours)}</span>
         </p>
       )}

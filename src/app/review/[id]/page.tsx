@@ -3,12 +3,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { Poster } from "@/components/poster";
-import { ReviewBody, ReviewOptions } from "@/components/review";
+import { PlayedOn, ReviewBody, ReviewOptions } from "@/components/review";
 import { Comments, LikeButton } from "@/components/social";
-import { LikedMark, ReplayMark, Stars } from "@/components/stars";
+import { LikedMark, Stars } from "@/components/stars";
 import { Backdrop, Section } from "@/components/ui";
 import { Avatar, UserLink } from "@/components/user";
-import { formatDay, toId, year } from "@/lib/shared";
+import { toId, year } from "@/lib/shared";
 import { getViewer } from "@/server/auth";
 import { getGame } from "@/server/games";
 import { getComments, getReviews } from "@/server/queries";
@@ -47,12 +47,11 @@ export default async function ReviewPage({ params }: PageProps<"/review/[id]">) 
             <p className="mt-1.5 flex flex-wrap items-center gap-2 text-[15px]">
               <Stars rating={review.rating} className="text-xl" />
               <LikedMark liked={review.liked} />
-              <ReplayMark replay={review.replay} />
-              {review.playedOn && <span>Jogou em {formatDay(review.playedOn, { dateStyle: "long" })}</span>}
+              <span className="text-mute"><PlayedOn review={review} /></span>
             </p>
             <div className="mt-5"><ReviewBody review={review} /></div>
             <div className="mt-6 flex items-center gap-4">
-              <LikeButton target={{ logId: review.id }} likes={review.likes} liked={review.likedByMe} />
+              <LikeButton target={{ logId: review.id }} likes={review.likes} liked={review.likedByMe} label="Curtir review" />
               <span className="ml-auto"><ReviewOptions review={review} /></span>
             </div>
             <Section title="Comentários">

@@ -2,14 +2,15 @@
 
 import { Check, Clock, Heart, UserPlus } from "lucide-react";
 import { useOptimistic, useState, useTransition } from "react";
-import type { UserCard } from "@/lib/shared";
+import { plural, type UserCard } from "@/lib/shared";
 import { addComment, addFriend, deleteComment, removeFriend, setLike, type Target } from "@/server/actions";
 import type { FriendState } from "@/server/queries";
 import { Ago } from "./ago";
 import { report, useApp } from "./providers";
 import { Avatar, UserLink } from "./user";
 
-export function LikeButton({ target, likes, liked }: { target: Target; likes: number; liked: boolean }) {
+/** Com `label`, mostra o texto ("Curtir review") e o total por extenso; sem ele, só o número. */
+export function LikeButton({ target, likes, liked, label }: { target: Target; likes: number; liked: boolean; label?: string }) {
   const { viewer } = useApp();
   const [, start] = useTransition();
   const [state, setState] = useOptimistic({ likes, liked });
@@ -27,7 +28,14 @@ export function LikeButton({ target, likes, liked }: { target: Target; likes: nu
       }
     >
       <Heart className={`size-4 ${state.liked ? "fill-heart text-heart" : "group-hover:text-heart"}`} />
-      {state.likes}
+      {label ? (
+        <>
+          <span className="font-semibold text-text group-hover:text-ink">{state.liked ? "Curtida" : label}</span>
+          {state.likes > 0 && <span className="tabular-nums">{plural(state.likes, "curtida", "curtidas")}</span>}
+        </>
+      ) : (
+        state.likes
+      )}
     </button>
   );
 }

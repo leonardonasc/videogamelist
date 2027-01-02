@@ -11,7 +11,7 @@ const body = Hanken_Grotesk({ variable: "--font-body", subsets: ["latin"] });
 const title = Source_Serif_4({ variable: "--font-title", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: { default: "videogamelist", template: "%s · videogamelist" },
+  title: { default: "Video Game List", template: "%s · Video Game List" },
   description: "Registre os jogos que você jogou, escreva reviews, monte listas e veja o que seus amigos estão jogando.",
 };
 export const viewport: Viewport = { viewportFit: "cover" };

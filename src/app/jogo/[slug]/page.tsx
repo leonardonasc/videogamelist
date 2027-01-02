@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Fragment, type ReactNode, Suspense } from "react";
@@ -9,6 +8,7 @@ import { GameNumbers } from "@/components/game-numbers";
 import { GamePanel } from "@/components/game-panel";
 import { ListCard } from "@/components/list-card";
 import { ReviewCard } from "@/components/review";
+import { Screenshots } from "@/components/screenshots";
 import { Histogram, Stars, StatusLabel } from "@/components/stars";
 import { Empty, Section } from "@/components/ui";
 import { Avatar, UserLink } from "@/components/user";
@@ -137,23 +137,21 @@ export default async function GamePage({ params }: PageProps<"/jogo/[slug]">) {
     <>
       <div className="grid gap-x-9 gap-y-6 md:grid-cols-[210px_minmax(0,1fr)_230px]">
         <div className="hidden md:block">
-          <div className="sticky top-6">
-            <Cover game={card} eager sizes="210px" />
-            <ul className="mt-3 space-y-1 text-sm">
-              {STATUSES.filter((s) => stats.byStatus[s] > 0).map((s) => (
-                <li key={s} className="flex items-center gap-2">
-                  <span className="size-2 rounded-full" style={{ background: STATUS[s].color }} />
-                  {STATUS[s].label}
-                  <span className="ml-auto text-ink tabular-nums">{stats.byStatus[s].toLocaleString("pt-BR")}</span>
-                </li>
-              ))}
-            </ul>
-            {(stats.likes > 0 || stats.lists > 0) && (
-              <p className="mt-2 text-sm text-mute">
-                {plural(stats.likes, "curtida", "curtidas")} · em {plural(stats.lists, "lista", "listas")}
-              </p>
-            )}
-          </div>
+          <Cover game={card} eager sizes="210px" />
+          <ul className="mt-3 space-y-1 text-sm">
+            {STATUSES.filter((s) => stats.byStatus[s] > 0).map((s) => (
+              <li key={s} className="flex items-center gap-2">
+                <span className="size-2 rounded-full" style={{ background: STATUS[s].color }} />
+                {STATUS[s].label}
+                <span className="ml-auto text-ink tabular-nums">{stats.byStatus[s].toLocaleString("pt-BR")}</span>
+              </li>
+            ))}
+          </ul>
+          {(stats.likes > 0 || stats.lists > 0) && (
+            <p className="mt-2 text-sm text-mute">
+              {plural(stats.likes, "curtida", "curtidas")} · em {plural(stats.lists, "lista", "listas")}
+            </p>
+          )}
         </div>
 
         <div>
@@ -193,15 +191,7 @@ export default async function GamePage({ params }: PageProps<"/jogo/[slug]">) {
 
       {game.screenshots.length > 0 && (
         <Section title="Imagens">
-          <ul className="flex snap-x gap-2.5 overflow-x-auto pb-2">
-            {game.screenshots.map((src, i) => (
-              <li key={src} className="w-72 shrink-0 snap-start">
-                <a href={src} target="_blank" rel="noreferrer">
-                  <Image src={src} alt={`Imagem ${i + 1} de ${game.name}`} width={288} height={162} className="aspect-video w-full rounded-[4px] object-cover" />
-                </a>
-              </li>
-            ))}
-          </ul>
+          <Screenshots images={game.screenshots} gameName={game.name} />
         </Section>
       )}
 

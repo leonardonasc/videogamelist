@@ -280,7 +280,7 @@ export async function getComments(target: { logId: number } | { listId: number }
 
 const otherUser = alias(user, "other_user");
 
-export async function getFeed(where: { userIds: string[] }, limit = 30, before?: number) {
+export async function getFeed(where: { userIds: string[]; viewerId?: string }, limit = 30, before?: number) {
   if (!where.userIds.length) return [];
   const rows = await db
     .select({
@@ -312,7 +312,8 @@ export async function getFeed(where: { userIds: string[] }, limit = 30, before?:
     )
     .orderBy(desc(activities.id))
     .limit(limit);
-  return rows;
+  const social = await socialCounts("logId", rows.flatMap((r) => r.log?.id ?? []), where.viewerId);
+  return rows.map((r) => ({ ...r, log: r.log && { ...r.log, ...social(r.log.id) } }));
 }
 export type FeedItem = Awaited<ReturnType<typeof getFeed>>[number];
 
@@ -617,11 +618,12 @@ export async function getTrending(limit = 6): Promise<GameCard[]> {
     .limit(limit);
 }
 
-export async function getPopularReviews(limit = 5): Promise<Review[]> {
+/** O cache é separado por pessoa (`viewerId`): cada uma vê as próprias curtidas. */
+export async function getPopularReviews(limit = 5, viewerId?: string): Promise<Review[]> {
   "use cache";
   cacheLife("minutes");
   cacheTag("community");
-  return getReviews({ withBody: true, popular: true, limit });
+  return getReviews({ withBody: true, popular: true, viewerId, limit });
 }
 
 /* ---------- listas ---------- */

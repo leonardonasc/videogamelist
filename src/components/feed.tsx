@@ -1,23 +1,18 @@
+import { MessageSquare } from "lucide-react";
 import Link from "next/link";
-import { STATUS } from "@/lib/shared";
+import { STATUS, year } from "@/lib/shared";
 import type { FeedItem } from "@/server/queries";
 import { Ago } from "./ago";
 import { Poster } from "./poster";
 import { ReviewBody } from "./review";
+import { LikeButton } from "./social";
 import { LikedMark, Stars } from "./stars";
 import { Avatar, UserLink } from "./user";
 
-function Sentence({ item }: { item: FeedItem }) {
-  const game = item.game && (
-    <Link href={item.log ? `/review/${item.log.id}` : `/jogo/${item.game.slug}`} className="link font-semibold">
-      {item.game.name}
-    </Link>
-  );
-  if (item.type === "status" && item.status) return <>{STATUS[item.status].verb} {game}</>;
-  if (item.type === "log" && item.log) {
-    const verb = item.log.body ? "escreveu uma review de" : item.log.replay ? "jogou de novo" : "registrou";
-    return <>{verb} {game} <Stars rating={item.log.rating} />{!item.log.body && <> <LikedMark liked={item.log.liked} /></>}</>;
-  }
+/** O que a pessoa fez. O nome do jogo vem logo abaixo como título; numa review, o próprio texto já diz. */
+function Action({ item }: { item: FeedItem }) {
+  if (item.type === "status" && item.status) return STATUS[item.status].verb;
+  if (item.type === "log" && item.log) return item.log.body ? null : item.log.replay ? "jogou de novo" : "registrou";
   if (item.type === "list" && item.list) {
     return <>criou a lista <Link href={`/lista/${item.list.id}`} className="link font-semibold">{item.list.title}</Link></>;
   }
@@ -25,23 +20,53 @@ function Sentence({ item }: { item: FeedItem }) {
   return null;
 }
 
+/** Em duas colunas quando há espaço: capa com o cabeçalho ao lado e, nas reviews, o texto embaixo na largura toda. */
 export function Feed({ items }: { items: FeedItem[] }) {
   return (
-    <ul className="divide-y divide-line">
-      {items.map((item) => (
-        <li key={item.id} className="flex gap-3 py-3.5">
-          <UserLink user={item.user} className="shrink-0 self-start"><Avatar user={item.user} size={32} /></UserLink>
-          <div className="min-w-0 flex-1 pt-1">
-            <p className="text-[15px]"><UserLink user={item.user} /> <Sentence item={item} /></p>
-            {item.log?.body && <div className="mt-2"><ReviewBody review={item.log} clamp /></div>}
+    <div className="@container">
+      <ul className="grid grid-cols-1 gap-x-8 @xl:grid-cols-2">
+        {items.map((item) => <FeedCard key={item.id} item={item} />)}
+      </ul>
+    </div>
+  );
+}
+
+function FeedCard({ item }: { item: FeedItem }) {
+  const { game, log } = item;
+  const href = log ? `/review/${log.id}` : game && `/jogo/${game.slug}`;
+  return (
+    <li className="border-b border-line py-5">
+      <div className="flex items-center gap-4">
+        {game && <div className="w-[70px] shrink-0"><Poster game={game} platinum={false} owner={{ id: item.user.id, status: item.entryStatus }} /></div>}
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2 text-sm">
+            <UserLink user={item.user} className="shrink-0"><Avatar user={item.user} size={24} /></UserLink>
+            <p className="min-w-0 break-words"><UserLink user={item.user} /> <Action item={item} /></p>
           </div>
-          {/* Coluna única para todas as atividades: capa sem troféu e o tempo embaixo. */}
-          <div className="w-20 shrink-0 text-center sm:w-24">
-            {item.game && <Poster game={item.game} platinum={false} owner={{ id: item.user.id, status: item.entryStatus }} />}
-            <div className="mt-1"><Ago date={item.createdAt} /></div>
+          {game && href && (
+            <h3 className="mt-2 font-serif text-xl leading-tight font-bold break-words">
+              <Link href={href} className="link">{game.name}</Link>{" "}
+              <span className="font-sans text-base font-normal text-mute">{year(game.releaseDate)}</span>
+            </h3>
+          )}
+          <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+            {log && <Stars rating={log.rating} className="text-base leading-none" />}
+            {log && <LikedMark liked={log.liked} />}
+            {log && log.comments > 0 && (
+              <Link href={`/review/${log.id}#comentarios`} aria-label={`Comentários (${log.comments})`} className="inline-flex items-center gap-1 text-sm text-mute hover:text-ink">
+                <MessageSquare className="size-3.5" /> {log.comments}
+              </Link>
+            )}
+            <Ago date={item.createdAt} />
           </div>
-        </li>
-      ))}
-    </ul>
+        </div>
+      </div>
+      {log?.body && (
+        <>
+          <div className="mt-4"><ReviewBody review={log} clamp /></div>
+          <div className="mt-3"><LikeButton target={{ logId: log.id }} likes={log.likes} liked={log.likedByMe} label="Curtir review" /></div>
+        </>
+      )}
+    </li>
   );
 }

@@ -12,7 +12,7 @@ import { ContextArea, MenuButton, type MenuEntry } from "./menu";
 import { copyLink, Poster } from "./poster";
 import { report, useApp } from "./providers";
 import { LikeButton } from "./social";
-import { ReplayMark, Stars } from "./stars";
+import { LikedMark, Stars } from "./stars";
 import { Avatar, UserLink } from "./user";
 
 export function useReviewMenu(review: Review, afterDelete?: string): MenuEntry[] {
@@ -67,40 +67,54 @@ export function ReviewBody({ review, clamp }: { review: Pick<Review, "id" | "bod
   }
   const long = clamp && review.body.length > 420;
   return (
-    <div className="prose-text">
+    <div className="prose-text font-serif text-base">
       {long ? `${review.body.slice(0, 380).trimEnd()}… ` : review.body}
-      {long && <Link href={`/review/${review.id}`} className="link font-semibold">ler mais</Link>}
+      {long && <Link href={`/review/${review.id}`} className="link font-sans text-[15px] font-semibold">ler mais</Link>}
     </div>
   );
 }
 
-export function ReviewCard({ review, showGame = true }: { review: Review; showGame?: boolean }) {
+/** Quando jogou (ou registrou), dizendo se foi de novo: "Jogou de novo em 23 de out. de 2026". */
+export function PlayedOn({ review }: { review: Pick<Review, "replay" | "playedOn" | "createdAt"> }) {
+  const verb = review.replay ? "Jogou de novo" : "Jogou";
+  if (review.playedOn) return <>{verb} em {formatDay(review.playedOn)}</>;
+  return <>{review.replay && `${verb} · `}<Ago date={review.createdAt} /></>;
+}
+
+/** `showGame={false}` na página do jogo e `showUser={false}` no perfil, onde a informação seria repetida. */
+export function ReviewCard({ review, showGame = true, showUser = true }: { review: Review; showGame?: boolean; showUser?: boolean }) {
   const menu = useReviewMenu(review);
   return (
     <ContextArea entries={menu}>
-      <article className="flex gap-4 border-b border-line py-5 last:border-b-0">
+      <article className="flex gap-5 border-b border-line py-5 last:border-b-0">
         {showGame ? (
           <div className="w-[70px] shrink-0"><Poster game={review.game} platinum={false} owner={{ id: review.user.id, status: review.status }} /></div>
         ) : (
           <UserLink user={review.user} className="shrink-0 self-start"><Avatar user={review.user} size={40} /></UserLink>
         )}
         <div className="min-w-0 flex-1">
-          {showGame && (
-            <h3 className="font-serif text-xl leading-tight font-bold">
-              <Link href={`/review/${review.id}`} className="link">{review.game.name}</Link>{" "}
-              <span className="font-sans text-sm font-normal text-mute">{year(review.game.releaseDate)}</span>
-            </h3>
+          {showGame && showUser && (
+            <p className="mb-1.5 flex items-center gap-2 text-sm">
+              <UserLink user={review.user} className="shrink-0"><Avatar user={review.user} size={22} /></UserLink>
+              <UserLink user={review.user} />
+            </p>
           )}
-          <p className="mt-1 mb-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-mute">
-            {showGame && <UserLink user={review.user} className="shrink-0"><Avatar user={review.user} size={22} /></UserLink>}
+          {showGame ? (
+            <h3 className="font-serif text-[22px] leading-tight font-bold break-words">
+              <Link href={`/review/${review.id}`} className="link">{review.game.name}</Link>{" "}
+              <span className="font-sans text-lg font-normal text-mute">{year(review.game.releaseDate)}</span>
+            </h3>
+          ) : (
             <UserLink user={review.user} />
-            <Stars rating={review.rating} />
-            <ReplayMark replay={review.replay} />
-            <Link href={`/review/${review.id}`} className="hover:text-ink">{review.playedOn ? formatDay(review.playedOn) : <Ago date={review.createdAt} />}</Link>
+          )}
+          <p className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm text-mute">
+            <Stars rating={review.rating} className="text-lg leading-none" />
+            <LikedMark liked={review.liked} />
+            <Link href={`/review/${review.id}`} className="hover:text-ink"><PlayedOn review={review} /></Link>
           </p>
-          <ReviewBody review={review} clamp />
-          <div className="mt-3 flex items-center gap-4">
-            <LikeButton target={{ logId: review.id }} likes={review.likes} liked={review.likedByMe} />
+          <div className="mt-3"><ReviewBody review={review} clamp /></div>
+          <div className="mt-4 flex items-center gap-4">
+            <LikeButton target={{ logId: review.id }} likes={review.likes} liked={review.likedByMe} label="Curtir review" />
             <Link
               href={`/review/${review.id}#comentarios`}
               aria-label={`Comentários (${review.comments})`}

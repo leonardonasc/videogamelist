@@ -33,7 +33,7 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
     getLists({ userId: user.id, viewerId: viewer?.id, limit: 3 }),
     getUserStats(user.id),
     getUsers(friendIds.slice(0, 24)),
-    getFeed({ userIds: [user.id] }, 8),
+    getFeed({ userIds: [user.id], viewerId: viewer?.id }, 8),
     getSteamSummary(user.id),
     getSteamGames(user.id, { sort: "recentes", perfect: true, limit: 8 }),
     getUnlocks(user.id, "recentes", 6),
@@ -86,7 +86,7 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
     conquistas: { label: "Conquistas", node: steam ? (
       <Section lead={grip} title="Conquistas recentes" href={`${base}/conquistas`} more={`Todas as ${steam.unlocked.toLocaleString("pt-BR")}`}>
         {recentUnlocks.length ? (
-          <ul className="grid gap-x-8 gap-y-3 sm:grid-cols-2">{recentUnlocks.map((u) => <UnlockItem key={`${u.game.id}-${u.key}`} unlock={u} />)}</ul>
+          <ul className="grid grid-cols-1 gap-x-8 gap-y-3 sm:grid-cols-2">{recentUnlocks.map((u) => <UnlockItem key={`${u.game.id}-${u.key}`} unlock={u} />)}</ul>
         ) : (
           <p className="text-[15px]">Nenhuma conquista desbloqueada ainda.</p>
         )}
@@ -114,14 +114,14 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
     ) },
     reviews: {
       label: "Reviews recentes",
-      node: reviews.length > 0 && <Section lead={grip} title="Reviews recentes" href={`${base}/reviews`}>{reviews.map((r) => <ReviewCard key={r.id} review={r} />)}</Section>,
+      node: reviews.length > 0 && <Section lead={grip} title="Reviews recentes" href={`${base}/reviews`}>{reviews.map((r) => <ReviewCard key={r.id} review={r} showUser={false} />)}</Section>,
     },
     atividade: { label: "Atividade", node: activity.length > 0 && <Section lead={grip} title="Atividade"><Feed items={activity} /></Section> },
   };
   return (
     <>
       {!user.banner && <Backdrop dim url={favorites[0]?.backdropUrl ?? null} />}
-      <div className="relative grid gap-x-12 md:grid-cols-[minmax(0,1fr)_240px]">
+      <div className="relative grid grid-cols-1 gap-x-12 md:grid-cols-[minmax(0,1fr)_240px]">
         <div>
           <ProfileSections
             order={sectionOrder(user.order)}

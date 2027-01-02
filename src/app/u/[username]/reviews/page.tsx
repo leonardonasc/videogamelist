@@ -18,7 +18,7 @@ export default async function ReviewsPage({ params, searchParams }: PageProps<"/
     <div className="mt-6">
       <Pills items={[{ href: base, label: "Recentes", active: !popular }, { href: `${base}?ordem=populares`, label: "Mais curtidas", active: popular }]} />
       <div className="mt-2">
-        {reviews.length ? reviews.slice(0, SIZE).map((r) => <ReviewCard key={r.id} review={r} />) : <Empty>Nenhuma review ainda.</Empty>}
+        {reviews.length ? reviews.slice(0, SIZE).map((r) => <ReviewCard key={r.id} review={r} showUser={false} />) : <Empty>Nenhuma review ainda.</Empty>}
       </div>
       <Pager page={page} hasNext={reviews.length > SIZE} href={(p) => `${base}?${popular ? "ordem=populares&" : ""}pagina=${p}`} />
     </div>

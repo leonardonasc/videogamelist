@@ -21,29 +21,13 @@ export const sectionOrder = (saved: string[]): ProfileSection[] => [
   ...new Set([...saved.filter((s): s is ProfileSection => (PROFILE_SECTIONS as readonly string[]).includes(s)), ...PROFILE_SECTIONS]),
 ];
 
-/** Nível do perfil pela quantidade de jogos na conta, do menor para o maior. */
-export const LEVELS = [
-  { from: 1, label: "Iniciante", color: "var(--c-mute)" },
-  { from: 5, label: "Curioso", color: "var(--c-text)" },
-  { from: 10, label: "Jogador", color: "var(--c-green)" },
-  { from: 25, label: "Entusiasta", color: "var(--c-blue)" },
-  { from: 50, label: "Colecionador", color: "var(--c-yellow)" },
-  { from: 100, label: "Veterano", color: "var(--c-orange)" },
-  { from: 250, label: "Mestre", color: "var(--c-red)" },
-  { from: 500, label: "Lenda", color: "var(--c-pink)" },
-  { from: 1000, label: "Mítico", color: "var(--c-ink)" },
-] as const;
-export type Level = (typeof LEVELS)[number];
-/** Nível de quem tem `games` jogos, ou undefined sem nenhum. */
-export const levelOf = (games: number): Level | undefined => LEVELS.findLast((l) => games >= l.from);
-
 /** Raridade pela porcentagem de jogadores da Steam que tem a conquista, da mais comum para a mais rara. */
 export const RARITIES = [
   { key: "comum", label: "Comum", plural: "Comuns", from: 50, color: "var(--c-bar)" },
   { key: "incomum", label: "Incomum", plural: "Incomuns", from: 25, color: "var(--c-green)" },
   { key: "rara", label: "Rara", plural: "Raras", from: 10, color: "var(--c-blue)" },
   { key: "epica", label: "Épica", plural: "Épicas", from: 5, color: "var(--c-orange)" },
-  { key: "lendaria", label: "Lendária", plural: "Lendárias", from: 0, color: "var(--c-pink)" },
+  { key: "lendaria", label: "Lendária", plural: "Lendárias", from: 0, color: "var(--c-purple)" },
 ] as const;
 export type RarityKey = (typeof RARITIES)[number]["key"];
 export const rarityOf = (percent: number) => RARITIES.find((r) => percent >= r.from) ?? RARITIES[RARITIES.length - 1];

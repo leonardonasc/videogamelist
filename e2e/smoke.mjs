@@ -102,9 +102,9 @@ await step("Ctrl K: páginas, pessoas e fechar", async () => {
   await ana.waitForLoadState("networkidle");
   await ana.keyboard.press("Control+k");
   const search = ana.getByRole("combobox");
-  await search.fill("diario");
-  await ana.getByRole("option", { name: "Meu diário" }).click();
-  await ana.waitForURL("**/diario");
+  await search.fill("missoes");
+  await ana.getByRole("option", { name: "Minhas missões" }).click();
+  await ana.waitForURL("**/missoes");
   await ana.keyboard.press("Control+k");
   await search.fill(biaName);
   await ana.getByRole("option", { name: `@${biaName}` }).click();
@@ -152,16 +152,16 @@ await step("menu de contexto: status, nota, curtir e favorito", async () => {
 
 await step("review pelo diálogo de registro", async () => {
   await ana.goto(game);
-  await ana.getByRole("button", { name: "Registrar ou avaliar" }).click();
+  await ana.getByRole("button", { name: "Escrever review" }).click();
   const dialog = ana.getByRole("dialog");
-  await dialog.getByLabel("Review (opcional)").fill("Metroidvania impecável.\n\nO final me pegou de surpresa. <b>10/10</b>");
+  await dialog.getByLabel("Review", { exact: true }).fill("Metroidvania impecável.\n\nO final me pegou de surpresa. <b>10/10</b>");
   const stars = dialog.getByRole("slider");
   const box = await stars.boundingBox();
   await stars.click({ position: { x: box.width * 0.85, y: box.height / 2 } });
   assert.equal(await stars.getAttribute("aria-valuenow"), "9");
   await shot(ana, "04-registro");
   await dialog.getByRole("button", { name: "Salvar" }).click();
-  await toast(ana, /registrado\./);
+  await toast(ana, "Review publicada.");
   const mine = ana.locator("article", { hasText: anaName });
   await mine.getByText("<b>10/10</b>").waitFor();
   await mine.locator('a[href^="/review/"]').first().click();
@@ -213,6 +213,38 @@ await step("busca da página de jogos e da coleção enquanto digita", async () 
   await ana.waitForURL("**/jogos?q=celest");
   await ana.locator(".poster-grid > li").nth(1).waitFor({ state: "detached" });
   assert.equal(await ana.locator(".poster-grid > li").count(), 1);
+});
+
+await step("dar nota na coleção não muda a ordem até voltar à página", async () => {
+  await ana.goto(`/u/${anaName}/jogos`);
+  await ana.waitForLoadState("networkidle");
+  const order = () => ana.locator('.poster-grid > li a[href^="/jogo/"]').evaluateAll((all) => all.map((a) => a.getAttribute("href")));
+  const before = await order();
+  const last = ana.locator(".poster-grid > li").last();
+  await last.locator("a").click({ button: "right" });
+  await ana.getByRole("menuitem", { name: "Nota", exact: true }).hover();
+  await ana.getByRole("menuitemcheckbox", { name: "★★½", exact: true }).click();
+  await toast(ana, "Nota salva.");
+  await ana.waitForLoadState("networkidle");
+  await last.getByRole("img", { name: "Nota 2,5 de 5" }).waitFor();
+  assert.deepEqual(await order(), before);
+  await ana.reload();
+  await ana.waitForLoadState("networkidle");
+  assert.equal((await order())[0], before.at(-1));
+});
+
+await step("na coleção de outra pessoa aparece o status dela", async () => {
+  await bia.goto(game);
+  await bia.getByRole("button", { name: "Abandonado", exact: true }).click();
+  await bia.locator('button[aria-pressed="true"]', { hasText: "Abandonado" }).waitFor();
+  await bia.waitForLoadState("networkidle");
+  const status = (page) => page.locator(".poster-grid > li", { has: page.locator(`a[href="${game}"]`) }).locator("[data-status]").getAttribute("data-status");
+  await bia.goto(`/u/${anaName}/jogos`);
+  await bia.waitForLoadState("networkidle");
+  assert.equal(await status(bia), "playing");
+  await bia.goto(`/u/${biaName}/jogos`);
+  await bia.waitForLoadState("networkidle");
+  assert.equal(await status(bia), "dropped");
 });
 
 await step("console antigo, empresa e cor do jogo", async () => {
@@ -345,23 +377,100 @@ await step("perfil: ordem das seções, cor e nível", async () => {
   assert.deepEqual(await sections(ana), [second, first, ...rest]);
   const plain = await background(ana);
   await ana.getByRole("button", { name: "Cor do perfil" }).click();
+  await ana.getByLabel("Código da cor").fill("#zz");
+  await ana.getByText("Use um código como #45D6CE.").waitFor();
+  await ana.getByLabel("Código da cor").fill("#45D6CE");
+  assert.ok(Math.abs(Number(await ana.getByLabel("Tom").inputValue()) - 190) < 6);
   await ana.getByRole("button", { name: "Roxo" }).click();
+  await ana.getByLabel("Intensidade").press("ArrowUp");
+  assert.equal(await ana.getByLabel("Intensidade").inputValue(), "101");
+  const area = await ana.locator("[data-color-area]").boundingBox();
+  await ana.mouse.move(area.x + 20, area.y + area.height - 20);
+  await ana.mouse.down();
+  await ana.mouse.move(area.x + area.width * 0.75, area.y + area.height * 0.2, { steps: 5 });
+  await ana.mouse.up();
+  assert.equal(await ana.getByLabel("Tom").inputValue(), "269");
+  assert.equal(await ana.getByLabel("Intensidade").inputValue(), "120");
+  await shot(ana, "cor-perfil");
+  await ana.setViewportSize({ width: 390, height: 844 });
+  await shot(ana, "cor-perfil-celular");
+  await ana.setViewportSize({ width: 1280, height: 900 });
   await ana.getByRole("button", { name: "Usar esta cor" }).click();
   await toast(ana, "Cor do perfil atualizada.");
+  const { rows: [chosen] } = await db.query('select profile_hue, profile_chroma from "user" where username = $1', [anaName]);
+  assert.deepEqual(chosen, { profile_hue: 269, profile_chroma: 120 });
   await bia.goto(profile);
   await bia.waitForFunction((color) => getComputedStyle(document.body).backgroundColor !== color, plain);
   await bia.waitForLoadState("networkidle");
   assert.deepEqual((await sections(bia))[0], second);
   assert.equal(await bia.locator("[data-grip]").count(), 0);
   await bia.getByRole("button", { name: /^Nível/ }).click();
-  await bia.getByText(/^Faltam? .+ para/).waitFor();
+  await bia.getByText(/^Faltam .+ XP para o nível/).waitFor();
+  await bia.getByRole("link", { name: "Ver missões" }).click();
+  await bia.waitForURL("**/missoes");
+  await bia.getByRole("heading", { name: "Crítico" }).waitFor();
+  await bia.goto(`${profile}/diario`);
+  await bia.waitForURL("**/reviews");
+});
+
+await step("perfil: arrastar os favoritos", async () => {
+  const profile = `/u/${anaName}`;
+  const order = (page) => page.locator("[data-favorite]").evaluateAll((all) => all.map((f) => f.dataset.favorite));
+  const saved = () => ana.waitForResponse((r) => r.request().method() === "POST");
+  const reopen = async () => {
+    await ana.goto(profile);
+    await ana.waitForLoadState("networkidle");
+  };
+  const { rows: [{ id }] } = await db.query('select id from "user" where username = $1', [anaName]);
+  await db.query("delete from favorites where user_id = $1", [id]);
+  await db.query("insert into favorites (user_id, game_id, position) select $1, id, row_number() over (order by id) - 1 from (select id from games order by id limit 4) g", [id]);
+  await reopen();
+  const [a, b, c, d] = await order(ana);
+  const cover = (key) => ana.locator(`[data-favorite="${key}"]`);
+  await cover(a).scrollIntoViewIfNeeded();
+  const [from, to] = [await cover(a).boundingBox(), await cover(c).boundingBox()];
+  const y = from.y + from.height / 2;
+  const hold = async () => {
+    await ana.mouse.move(from.x + from.width / 2, y);
+    await ana.mouse.down();
+    await ana.mouse.move(to.x + to.width / 2, y + 10, { steps: 8 });
+    await ana.waitForTimeout(250);
+  };
+  // Esc desiste, e soltar não abre o jogo.
+  await hold();
+  await ana.keyboard.press("Escape");
+  await ana.mouse.up();
+  assert.deepEqual(await order(ana), [a, b, c, d]);
+  await hold();
+  await shot(ana, "arrastar-favorito");
+  let done = saved();
+  await ana.mouse.up();
+  assert.deepEqual(await order(ana), [b, c, a, d]);
+  await done;
+  await reopen();
+  assert.deepEqual(await order(ana), [b, c, a, d]);
+  assert.equal(new URL(ana.url()).pathname, profile);
+  // Teclado: o foco acompanha a capa.
+  await cover(d).locator("[data-move]").focus();
+  done = saved();
+  await ana.keyboard.press("ArrowLeft");
+  await done;
+  assert.equal(await ana.evaluate(() => document.activeElement.closest("[data-favorite]")?.dataset.favorite), d);
+  await reopen();
+  assert.deepEqual(await order(ana), [b, c, d, a]);
+  // Um clique parado continua abrindo o jogo.
+  await cover(b).getByRole("link").click();
+  await ana.waitForURL("**/jogo/**");
+  await bia.goto(profile);
+  await bia.locator('[data-section="favoritos"] a[href^="/jogo/"]').first().waitFor();
+  assert.equal(await bia.locator("[data-move]").count(), 0);
 });
 
 await step("todas as abas do perfil, no computador e no celular", async () => {
   const profile = `/u/${anaName}`;
   const visits = [
-    ...["", "/jogos", "/diario", "/reviews", "/listas", "/curtidas", "/amigos", "/conquistas", "/estatisticas"].map((tab) => [1280, profile + tab]),
-    ...["/", "/jogos", game, `${game}/conquistas`, `${game}/ranking`, profile, `${profile}/diario`, `${profile}/estatisticas`, reviewUrl, listUrl, "/membros"].map((url) => [390, url]),
+    ...["", "/jogos", "/missoes", "/reviews", "/listas", "/curtidas", "/amigos", "/conquistas", "/estatisticas"].map((tab) => [1280, profile + tab]),
+    ...["/", "/jogos", game, `${game}/conquistas`, `${game}/ranking`, profile, `${profile}/missoes`, `${profile}/estatisticas`, reviewUrl, listUrl, "/membros"].map((url) => [390, url]),
   ];
   // Quatro abas por vez, na mesma sessão.
   await Promise.all(
@@ -388,6 +497,7 @@ await step("tema claro continua após recarregar", async () => {
   await bia.waitForLoadState("networkidle");
   await shot(bia, "10-jogo-escuro");
   await bia.getByRole("button", { name: "Usar tema claro" }).click();
+  await bia.waitForFunction(() => document.documentElement.dataset.theme === "light" && !document.documentElement.hasAttribute("data-theme-changing"));
   await bia.reload();
   await bia.getByRole("button", { name: "Usar tema escuro" }).waitFor();
   assert.equal(await bia.evaluate(() => document.documentElement.dataset.theme), "light");
@@ -400,7 +510,7 @@ await step("excluir review e sair da conta", async () => {
   await ana.getByRole("button", { name: "Opções da review" }).click();
   await ana.getByRole("menuitem", { name: "Excluir" }).click();
   await ana.getByRole("alertdialog").getByRole("button", { name: "Excluir" }).click();
-  await ana.waitForURL("**/diario");
+  await ana.waitForURL("**/reviews");
   await ana.getByRole("button", { name: "Menu da conta" }).click();
   await ana.getByRole("menuitem", { name: "Sair" }).click();
   await ana.getByRole("heading", { name: /Registre os jogos/ }).waitFor();

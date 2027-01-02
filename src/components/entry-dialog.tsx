@@ -103,7 +103,7 @@ function EntryForm({ game, entry, onClose }: { game: GameCard; entry: Entry; onC
           <label htmlFor="e-notes" className="label">Notas pessoais (só você vê)</label>
           <textarea id="e-notes" name="notes" rows={3} maxLength={2000} defaultValue={entry?.notes ?? ""} className="field" />
         </div>
-        <button type="submit" disabled={saving} className="btn btn-green col-span-2 justify-self-end">
+        <button type="submit" disabled={saving} className="btn btn-primary col-span-2 justify-self-end">
           {saving ? "Salvando…" : "Salvar"}
         </button>
       </div>

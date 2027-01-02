@@ -104,7 +104,7 @@ export function ActionRow(props: RowProps) {
     <ContextArea entries={menu}>
       <Row {...props}>
         <MenuButton
-          entries={app.viewer ? [...statusItems, "separator", { label: "Registrar ou escrever review…", onSelect: () => app.openLog(game) }] : menu}
+          entries={app.viewer ? [...statusItems, "separator", { label: "Escrever review…", onSelect: () => app.openLog(game) }] : menu}
           label={status ? `${game.name}: ${STATUS[status].label}. Mudar` : `Adicionar ${game.name}`}
           className="mr-1.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-control text-control-ink hover:brightness-110"
         >

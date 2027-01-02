@@ -72,7 +72,7 @@ export function ListEditor({ initial }: { initial: ListDraft }) {
             />
           </div>
           <label className="flex items-center gap-2 text-[15px]">
-            <input type="checkbox" checked={ranked} onChange={(e) => setRanked(e.target.checked)} className="size-4 accent-[#00812f]" />
+            <input type="checkbox" checked={ranked} onChange={(e) => setRanked(e.target.checked)} className="size-4 accent-accent" />
             Lista numerada (ranking)
           </label>
         </div>
@@ -154,7 +154,7 @@ export function ListEditor({ initial }: { initial: ListDraft }) {
 
       <div className="mt-6 flex justify-end gap-2">
         <button type="button" className="btn" onClick={() => router.back()}>Cancelar</button>
-        <button type="submit" disabled={saving} className="btn btn-green">{saving ? "Salvando…" : "Salvar lista"}</button>
+        <button type="submit" disabled={saving} className="btn btn-primary">{saving ? "Salvando…" : "Salvar lista"}</button>
       </div>
     </form>
   );

@@ -1,6 +1,6 @@
 # videogamelist
 
-Registro social de jogos: a coleção do AniList com a cara e o diário do Letterboxd.
+Registro social de jogos: a coleção do AniList com a cara do Letterboxd.
 
 ## Rodar
 
@@ -46,11 +46,12 @@ As páginas dos jogos mostram as conquistas da Steam sem configurar nada. Para c
 
 ### Perfil
 
+- **Ordem dos favoritos**: no próprio perfil, a pessoa arrasta a capa (no toque, a alça no canto dela) ou usa as setas do teclado na alça.
 - **Ordem das seções**: a pessoa arrasta pela alça ao lado do título (ou usa as setas do teclado). Seções novas entram em `PROFILE_SECTIONS`, em `src/lib/shared.ts`.
-- **Cor**: só o matiz é gravado; claridade e saturação são fixas, para o texto continuar legível nos dois temas.
-- **Nível**: vem da quantidade de jogos na conta. As faixas ficam em `LEVELS`, em `src/lib/shared.ts`.
-- **Plataformas**: contam a plataforma escolhida em cada jogo já jogado; sem escolha, só entra se o jogo saiu em uma única.
-- **Calendário**: soma conquistas desbloqueadas, registros do diário e trocas de status de cada dia.
+- **Cor**: são gravados o tom e a intensidade; a claridade é fixa, para o texto continuar legível nos dois temas. As contas ficam em `src/lib/color.ts`.
+- **Nível e missões**: o XP é calculado na hora a partir de notas, reviews, curtidas, jogos finalizados, platinas, listas e amigos. Nada fica gravado, então desfazer uma ação tira o XP dela. Valores, etapas e símbolos ficam em `src/lib/progress.ts`.
+- **Plataformas**: um símbolo por família. Contam a plataforma escolhida em cada jogo já jogado; sem escolha, só entra se o jogo saiu em uma única.
+- **Calendário**: soma conquistas desbloqueadas, reviews e trocas de status de cada dia.
 
 O banner do perfil guarda só qual imagem de qual jogo usar; nenhum arquivo vai para o banco.
 

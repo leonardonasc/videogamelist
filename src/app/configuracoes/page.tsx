@@ -38,7 +38,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/configu
       </Section>
       <Section title="Cor do perfil">
         <p className="mb-4 text-[15px]">Todo mundo que abrir seu perfil vê as páginas dele nessa cor.</p>
-        <ColorButton current={profile.hue} label="Escolher cor" className="btn" />
+        <ColorButton current={profile.color} label="Escolher cor" className="btn" />
       </Section>
       <div id="steam" className="scroll-mt-20">
         <Section title="Steam"><SteamPanel account={steam} unread={unread} enabled={steamEnabled} result={first(query.steam)} /></Section>

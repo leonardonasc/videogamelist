@@ -19,7 +19,7 @@ export function GamePanel({ game }: { game: GameCard }) {
     return (
       <div className="rounded-md bg-panel p-4 text-center text-[15px]">
         <Link href={`/entrar?voltar=/jogo/${game.slug}`} className="link font-semibold underline underline-offset-2">Entre</Link>{" "}
-        para registrar, dar nota ou escrever uma review.
+        para marcar o jogo, dar nota ou escrever uma review.
       </div>
     );
   }
@@ -56,7 +56,7 @@ export function GamePanel({ game }: { game: GameCard }) {
           onClick={() => void app.updateEntry(game.id, { liked: !entry.liked })}
           className="flex flex-col items-center gap-1 py-2.5 hover:text-ink"
         >
-          <Heart className={`size-6 ${entry.liked ? "fill-orange text-orange" : ""}`} />
+          <Heart className={`size-6 ${entry.liked ? "fill-heart text-heart" : ""}`} />
           {entry.liked ? "Curtido" : "Curtir"}
         </button>
         <button
@@ -66,7 +66,7 @@ export function GamePanel({ game }: { game: GameCard }) {
           onClick={() => void app.toggleFavorite(game)}
           className="flex flex-col items-center gap-1 border-l border-line py-2.5 hover:text-ink"
         >
-          <Trophy className={`size-6 ${favorite ? "fill-green text-green" : ""}`} />
+          <Trophy className={`size-6 ${favorite ? "fill-accent text-accent" : ""}`} />
           {favorite ? "Favorito" : "Favoritar"}
         </button>
       </div>
@@ -93,7 +93,7 @@ export function GamePanel({ game }: { game: GameCard }) {
         </p>
       )}
       <button type="button" className={row} onClick={() => app.openLog(game)}>
-        <PenLine className="size-4" /> Registrar ou avaliar
+        <PenLine className="size-4" /> Escrever review
       </button>
       <button type="button" className={row} onClick={() => app.openEntry(game)}>
         <SlidersHorizontal className="size-4" /> Horas, datas e notas

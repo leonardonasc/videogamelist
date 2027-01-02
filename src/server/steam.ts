@@ -118,7 +118,7 @@ async function refreshAchievements(game: { id: number; steamAppId: number; achie
             position: i + j,
             name: a.localized_name || a.internal_name,
             description: a.localized_desc || null,
-            icon: a.icon ? `https://cdn.akamai.steamstatic.com/steamcommunity/public/images/apps/${game.steamAppId}/${a.icon}` : null,
+            icon: a.icon ? `https://shared.akamai.steamstatic.com/community_assets/images/apps/${game.steamAppId}/${a.icon}` : null,
             hidden: !!a.hidden,
             percent: Number(a.player_percent_unlocked) || 0,
           })),

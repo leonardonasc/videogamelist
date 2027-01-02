@@ -26,7 +26,7 @@ export function LikeButton({ target, likes, liked }: { target: Target; likes: nu
         })
       }
     >
-      <Heart className={`size-4 ${state.liked ? "fill-orange text-orange" : "group-hover:text-orange"}`} />
+      <Heart className={`size-4 ${state.liked ? "fill-heart text-heart" : "group-hover:text-heart"}`} />
       {state.likes}
     </button>
   );
@@ -44,7 +44,7 @@ export function FriendButton({ user, state }: { user: UserCard; state: FriendSta
   if (state === "received") {
     return (
       <span className="flex gap-2">
-        <button type="button" disabled={pending} className="btn btn-green" onClick={() => run(() => addFriend(user.id), `Você e ${user.name} agora são amigos.`)}>
+        <button type="button" disabled={pending} className="btn btn-primary" onClick={() => run(() => addFriend(user.id), `Você e ${user.name} agora são amigos.`)}>
           Aceitar
         </button>
         <button type="button" disabled={pending} className="btn" onClick={() => run(() => removeFriend(user.id), "Convite recusado.")}>
@@ -81,7 +81,7 @@ export function FriendButton({ user, state }: { user: UserCard; state: FriendSta
     );
   }
   return (
-    <button type="button" disabled={pending} className="btn btn-green" onClick={() => run(() => addFriend(user.id), "Convite enviado.")}>
+    <button type="button" disabled={pending} className="btn btn-primary" onClick={() => run(() => addFriend(user.id), "Convite enviado.")}>
       <UserPlus className="size-4" /> Adicionar
     </button>
   );
@@ -140,7 +140,7 @@ export function Comments({ target, comments }: { target: Target; comments: Comme
             onChange={(e) => setBody(e.target.value)}
             className="field"
           />
-          <button type="submit" disabled={pending || !body.trim()} className="btn btn-green">
+          <button type="submit" disabled={pending || !body.trim()} className="btn btn-primary">
             {pending ? "Enviando…" : "Comentar"}
           </button>
         </form>

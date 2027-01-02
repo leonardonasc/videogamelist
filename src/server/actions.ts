@@ -22,6 +22,7 @@ import {
   unlocks,
   user,
 } from "@/db/schema";
+import { MAX_CHROMA } from "@/lib/color";
 import { MAX_FAVORITES, platformChoices, PROFILE_SECTIONS, STATUSES } from "@/lib/shared";
 import { canChooseUsername, getViewer, type Viewer } from "./auth";
 import { bannerImages } from "./queries";
@@ -153,7 +154,7 @@ export async function setEntry(input: z.input<typeof entryPatch>) {
 
 const gameIds = z.array(id).min(1, "Escolha pelo menos um jogo.").max(2000, "Escolha menos jogos de cada vez.");
 
-/** Tira jogos da conta: coleção, favoritos, banner e conquistas. Reviews e diário ficam, porque têm exclusão própria. */
+/** Tira jogos da conta: coleção, favoritos, banner e conquistas. As reviews ficam, porque têm exclusão própria. */
 export async function removeGames(input: number[]) {
   return act(gameIds, input, async (ids, viewer) => {
     await db.transaction(async (tx) => {
@@ -176,7 +177,7 @@ export async function removeGames(input: number[]) {
 }
 
 const clearInput = z.object({
-  /** Apaga também o diário e as reviews. */
+  /** Apaga também as reviews. */
   logs: z.boolean(),
   /** Deixa a Steam trazer os jogos de novo, como na primeira conexão. */
   reimport: z.boolean(),
@@ -264,24 +265,25 @@ export async function setFavorites(gameIds: number[]) {
   });
 }
 
-/* ---------- diário e reviews ---------- */
+/* ---------- reviews ---------- */
 
 const logInput = z.object({
   id: id.optional(),
   gameId: id,
-  playedOn: day.nullable(),
   rating: rating.nullable(),
   liked: z.boolean(),
   replay: z.boolean(),
   spoilers: z.boolean(),
-  body: optionalText(20_000, "Review"),
+  body: z.string().trim().min(1, "Escreva a review.").max(20_000, "Review: máximo de 20000 caracteres."),
   status: status.optional(),
   /** Fica na coleção, junto com horas e datas. */
   platform: optionalText(40, "Plataforma").optional(),
+  /** Dia atual no fuso do navegador, para preencher o fim. */
+  today: day.optional(),
 });
 
 export async function saveLog(input: z.input<typeof logInput>): Promise<Result<{ id: number }>> {
-  return act(logInput, input, async ({ id: logId, gameId, status, platform, ...values }, viewer) => {
+  return act(logInput, input, async ({ id: logId, gameId, status, platform, today, ...values }, viewer) => {
     const saved = await db.transaction(async (tx) => {
       if (logId) {
         const [updated] = await tx
@@ -292,16 +294,17 @@ export async function saveLog(input: z.input<typeof logInput>): Promise<Result<{
         if (!updated) throw new UserError("Este registro não existe mais.");
         return updated.id;
       }
-      if (platform) {
-        const [mine] = await tx.select({ platform: entries.platform }).from(entries).where(and(eq(entries.userId, viewer.id), eq(entries.gameId, gameId)));
-        await checkPlatform(tx, gameId, platform, mine?.platform);
-      }
+      const [mine] = await tx
+        .select({ platform: entries.platform, finishedAt: entries.finishedAt })
+        .from(entries)
+        .where(and(eq(entries.userId, viewer.id), eq(entries.gameId, gameId)));
+      await checkPlatform(tx, gameId, platform, mine?.platform);
       const [created] = await tx.insert(logs).values({ ...values, gameId, userId: viewer.id }).returning({ id: logs.id });
       const entry = {
         ...(status && { status }),
         ...(platform !== undefined && { platform }),
         ...(values.rating !== null && { rating: values.rating }),
-        ...(status === "completed" && values.playedOn && { finishedAt: values.playedOn }),
+        ...(status === "completed" && today && !mine?.finishedAt && { finishedAt: today }),
         liked: values.liked,
       };
       await tx
@@ -426,6 +429,7 @@ export async function saveList(input: z.input<typeof listInput>): Promise<Result
       return current;
     });
     for (const item of items) updateTag(`game-stats:${item.gameId}`);
+    updateTag(`user-stats:${viewer.id}`);
     return { id: saved };
   });
 }
@@ -455,6 +459,7 @@ export async function addToList(input: z.input<typeof addToListInput>) {
       await tx.update(lists).set({ updatedAt: new Date() }).where(eq(lists.id, listId));
     });
     updateTag(`game-stats:${gameId}`);
+    updateTag(`user-stats:${viewer.id}`);
   });
 }
 
@@ -467,6 +472,7 @@ export async function deleteList(listId: number) {
       .returning({ id: lists.id });
     if (!gone.length) throw new UserError("Esta lista não existe mais.");
     for (const item of items) updateTag(`game-stats:${item.gameId}`);
+    updateTag(`user-stats:${viewer.id}`);
   });
 }
 
@@ -619,12 +625,17 @@ export async function setBanner(input: z.input<typeof bannerInput>) {
   });
 }
 
-const hueInput = z.number().int().min(0).max(359).nullable();
+const colorInput = z
+  .object({ hue: z.number().int().min(0).max(359), chroma: z.number().int().min(0).max(MAX_CHROMA) })
+  .nullable();
 
-/** Só o matiz é escolhido: claridade e saturação são do tema, para o texto continuar legível. */
-export async function setProfileHue(input: number | null) {
-  return act(hueInput, input, async (profileHue, viewer) => {
-    await db.update(user).set({ profileHue, updatedAt: new Date() }).where(eq(user.id, viewer.id));
+/** Tom e intensidade são da pessoa; a claridade é do tema, para o texto continuar legível. */
+export async function setProfileColor(input: z.input<typeof colorInput>) {
+  return act(colorInput, input, async (color, viewer) => {
+    await db
+      .update(user)
+      .set({ profileHue: color?.hue ?? null, profileChroma: color?.chroma ?? 100, updatedAt: new Date() })
+      .where(eq(user.id, viewer.id));
     touchProfile(viewer);
   });
 }

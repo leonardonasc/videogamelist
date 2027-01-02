@@ -36,6 +36,13 @@
       "when": 1798769241237,
       "tag": "0004_profile_style",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798857356813,
+      "tag": "0005_profile_chroma",
+      "breakpoints": true
     }
   ]
 }

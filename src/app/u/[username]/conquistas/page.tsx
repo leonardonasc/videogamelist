@@ -21,7 +21,7 @@ export default async function ProfileAchievementsPage({ params, searchParams }: 
       <div className="mt-6">
         <Empty>
           {viewer?.id === user.id ? (
-            <>Ligue sua conta Steam para mostrar aqui suas conquistas e horas.<div className="mt-4"><Link href="/configuracoes#steam" className="btn btn-green">Conectar a Steam</Link></div></>
+            <>Ligue sua conta Steam para mostrar aqui suas conquistas e horas.<div className="mt-4"><Link href="/configuracoes#steam" className="btn btn-primary">Conectar a Steam</Link></div></>
           ) : (
             `${user.name} ainda não conectou a Steam.`
           )}

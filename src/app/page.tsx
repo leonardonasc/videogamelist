@@ -68,13 +68,13 @@ async function FriendsHome({ viewer, before }: { viewer: Viewer; before?: number
           <ul className="grid grid-cols-3 gap-2.5 sm:grid-cols-6">
             {latest.map((item) => (
               <li key={`${item.user.id}-${item.game.id}`} className="overflow-hidden rounded-[4px] bg-panel">
-                <Poster game={item.game} platinum={item.platinum} eager />
+                <Poster game={item.game} platinum={item.platinum} owner={{ id: item.user.id, status: item.status }} eager />
                 <div className="px-2 py-1.5 text-sm">
                   <UserLink user={item.user} className="link flex items-center gap-1.5 font-semibold">
                     <Avatar user={item.user} size={18} /> <span className="truncate">{item.user.name}</span>
                   </UserLink>
-                  <p className="mt-0.5 truncate">
-                    {item.rating ? <Stars rating={item.rating} /> : item.status && STATUS[item.status].label} <LikedMark liked={item.liked} />
+                  <p className="mt-0.5 flex items-center justify-between gap-2">
+                    {item.rating ? <Stars rating={item.rating} /> : <span className="truncate">{item.status && STATUS[item.status].label}</span>} <LikedMark liked={item.liked} />
                   </p>
                 </div>
               </li>
@@ -83,7 +83,7 @@ async function FriendsHome({ viewer, before }: { viewer: Viewer; before?: number
         ) : (
           <Empty>
             {friendIds.length ? "Seus amigos ainda não registraram nenhum jogo." : "Os jogos dos seus amigos aparecem aqui."}
-            <div className="mt-4"><Link href="/membros" className="btn btn-green">Encontrar amigos</Link></div>
+            <div className="mt-4"><Link href="/membros" className="btn btn-primary">Encontrar amigos</Link></div>
           </Empty>
         )}
       </Section>
@@ -138,7 +138,7 @@ async function Landing() {
             <br />
             Conte aos amigos o que vale a pena.
           </h1>
-          <Link href="/entrar" className="btn btn-green mt-7 h-11 px-6 text-base">Criar conta grátis</Link>
+          <Link href="/entrar" className="btn btn-primary mt-7 h-11 px-6 text-base">Criar conta grátis</Link>
         </div>
 
         <Section title="Populares" href="/jogos" className="mt-14">
@@ -149,9 +149,10 @@ async function Landing() {
           <ul className="grid gap-x-10 gap-y-5 text-[15px] leading-relaxed sm:grid-cols-2">
             {[
               ["Sua coleção organizada", "Marque cada jogo como jogando, finalizado, pensando em jogar, pausado ou abandonado, com horas, datas e plataforma."],
-              ["Diário e reviews", "Dê notas em meias estrelas, escreva o que achou e veja tudo em ordem de data."],
+              ["Notas e reviews", "Dê notas em meias estrelas e escreva o que achou de cada jogo."],
               ["Listas", "Junte jogos por qualquer tema, em ranking ou não, públicas ou só para você."],
               ["Amigos", "Acompanhe o que eles jogam, curta e comente as reviews deles."],
+              ["Níveis e missões", "Ganhe XP ao avaliar, curtir e finalizar jogos, suba de nível e complete missões."],
             ].map(([title, text]) => (
               <li key={title}><h3 className="font-semibold text-ink">{title}</h3><p>{text}</p></li>
             ))}

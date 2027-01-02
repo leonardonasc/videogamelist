@@ -117,7 +117,7 @@ export function SteamPanel({ account, unread = 0, enabled, result }: { account: 
           <>
             <PrivacyNotice />
             {/* Link comum: o destino é um redirecionamento para fora do site. */}
-            <a href="/api/steam/entrar" className="btn btn-green mt-4">Conectar com a Steam</a>
+            <a href="/api/steam/entrar" className="btn btn-primary mt-4">Conectar com a Steam</a>
           </>
         ) : (
           <p className="mt-4 text-sm text-mute">
@@ -171,7 +171,7 @@ export function SteamPanel({ account, unread = 0, enabled, result }: { account: 
           </p>
         </div>
         <div className="flex gap-2">
-          <button type="button" disabled={busy} onClick={() => void sync()} className={`btn ${account.syncedAt ? "" : "btn-green"}`}>
+          <button type="button" disabled={busy} onClick={() => void sync()} className={`btn ${account.syncedAt ? "" : "btn-primary"}`}>
             {busy ? "Sincronizando…" : "Sincronizar agora"}
           </button>
           <button type="button" disabled={busy} onClick={() => void unlink()} className="px-2 text-sm text-mute hover:text-red">Desconectar</button>

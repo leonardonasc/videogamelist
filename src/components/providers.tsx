@@ -26,6 +26,7 @@ type AppContext = {
   updateEntry: (gameId: number, patch: Partial<MyEntry>, message?: string) => Promise<void>;
   removeGame: (game: GameCard) => Promise<void>;
   toggleFavorite: (game: GameCard) => Promise<void>;
+  reorderFavorites: (gameIds: number[]) => Promise<void>;
   addGameToList: (game: GameCard, list: { id: number; title: string }) => Promise<void>;
   openLog: (game: GameCard, draft?: LogDraft) => void;
   openEntry: (game: GameCard) => void;
@@ -136,7 +137,7 @@ export function Providers({ viewer, children }: { viewer: Viewer | null; childre
         if (mustLogin()) return;
         const sure = await ask({
           title: `Remover ${game.name}?`,
-          description: "Sai da sua conta com nota, horas, datas e conquistas, e a Steam não traz de volta. Reviews e registros do diário continuam.",
+          description: "Sai da sua conta com nota, horas, datas e conquistas, e a Steam não traz de volta. Suas reviews continuam.",
           action: "Remover",
         });
         if (!sure) return;
@@ -159,6 +160,10 @@ export function Providers({ viewer, children }: { viewer: Viewer | null; childre
         setLibrary((l) => l && { ...l, favorites });
         const message = has ? `${game.name} saiu dos favoritos.` : `${game.name} entrou nos favoritos.`;
         if (!(await report(setFavorites(favorites), message))) await reload();
+      },
+      async reorderFavorites(favorites) {
+        setLibrary((l) => l && { ...l, favorites });
+        if (!(await report(setFavorites(favorites)))) await reload();
       },
       async addGameToList(game, list) {
         await report(addToList({ listId: list.id, gameId: game.id }), `${game.name} adicionado a “${list.title}”.`);

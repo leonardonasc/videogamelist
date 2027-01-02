@@ -4,10 +4,10 @@ import { STATUS, type StatusKey } from "@/lib/shared";
 const describe = (rating: number) => `Nota ${(rating / 2).toLocaleString("pt-BR")} de 5`;
 
 /** Nota no estilo ★★★½ (1 a 10, em meias estrelas). */
-export function Stars({ rating, className = "text-green" }: { rating: number | null; className?: string }) {
+export function Stars({ rating, className = "" }: { rating: number | null; className?: string }) {
   if (!rating) return null;
   return (
-    <span role="img" aria-label={describe(rating)} title={describe(rating)} className={`tracking-tight whitespace-nowrap ${className}`}>
+    <span role="img" aria-label={describe(rating)} title={describe(rating)} className={`tracking-tight whitespace-nowrap text-star ${className}`}>
       {"★".repeat(Math.floor(rating / 2))}
       {rating % 2 ? "½" : ""}
     </span>
@@ -15,7 +15,7 @@ export function Stars({ rating, className = "text-green" }: { rating: number | n
 }
 
 export function LikedMark({ liked }: { liked: boolean }) {
-  return liked ? <Heart aria-label="Curtiu" className="inline size-3.5 shrink-0 fill-orange text-orange" /> : null;
+  return liked ? <Heart aria-label="Curtiu" className="inline size-3.5 shrink-0 fill-heart text-heart" /> : null;
 }
 
 export function ReplayMark({ replay }: { replay: boolean }) {

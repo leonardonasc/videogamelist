@@ -16,7 +16,7 @@ function Sentence({ item }: { item: FeedItem }) {
   if (item.type === "status" && item.status) return <>{STATUS[item.status].verb} {game}</>;
   if (item.type === "log" && item.log) {
     const verb = item.log.body ? "escreveu uma review de" : item.log.replay ? "jogou de novo" : "registrou";
-    return <>{verb} {game} <Stars rating={item.log.rating} /> <LikedMark liked={item.log.liked} /></>;
+    return <>{verb} {game} <Stars rating={item.log.rating} />{!item.log.body && <> <LikedMark liked={item.log.liked} /></>}</>;
   }
   if (item.type === "list" && item.list) {
     return <>criou a lista <Link href={`/lista/${item.list.id}`} className="link font-semibold">{item.list.title}</Link></>;
@@ -35,8 +35,11 @@ export function Feed({ items }: { items: FeedItem[] }) {
             <p className="text-[15px]"><UserLink user={item.user} /> <Sentence item={item} /></p>
             {item.log?.body && <div className="mt-2"><ReviewBody review={item.log} clamp /></div>}
           </div>
-          {item.game && <div className="w-12 shrink-0"><Poster game={item.game} platinum={item.platinum} /></div>}
-          <div className="w-16 shrink-0 pt-1 text-right"><Ago date={item.createdAt} /></div>
+          {/* Coluna única para todas as atividades: capa sem troféu e o tempo embaixo. */}
+          <div className="w-20 shrink-0 text-center sm:w-24">
+            {item.game && <Poster game={item.game} platinum={false} owner={{ id: item.user.id, status: item.entryStatus }} />}
+            <div className="mt-1"><Ago date={item.createdAt} /></div>
+          </div>
         </li>
       ))}
     </ul>

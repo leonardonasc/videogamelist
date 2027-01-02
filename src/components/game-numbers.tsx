@@ -22,7 +22,7 @@ export async function GameNumbers({ gameId, steamAppId }: Props) {
   add(Trophy, "text-orange", all.length, all.length === 1 ? "conquista" : "conquistas");
   add(Users, "text-blue", playing, "na Steam agora");
   add(CircleCheck, "text-green", members.finished, members.finished === 1 ? "finalizou" : "finalizaram");
-  add(Gem, "text-pink", members.perfect, members.perfect === 1 ? "platina" : "platinas");
+  add(Gem, "text-purple", members.perfect, members.perfect === 1 ? "platina" : "platinas");
   add(Clock, "text-yellow", members.hours, "em média aqui", formatHours(members.hours ?? 0));
   if (!chips.length) return null;
   return (

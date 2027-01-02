@@ -5,6 +5,8 @@ import type { ReactNode } from "react";
 import { UnlockItem } from "@/components/achievements";
 import { ActivityCalendar, GenreBars } from "@/components/profile-charts";
 import { DragHandle, ProfileSections } from "@/components/profile-sections";
+import { MissionBadges } from "@/components/missions";
+import { FavoritesRow } from "@/components/favorites-row";
 import { Feed } from "@/components/feed";
 import { ListCard } from "@/components/list-card";
 import { Poster } from "@/components/poster";
@@ -12,9 +14,10 @@ import { ReviewCard } from "@/components/review";
 import { Histogram, LikedMark, Stars } from "@/components/stars";
 import { Backdrop, Empty, Section } from "@/components/ui";
 import { Avatar, UserLink } from "@/components/user";
-import { formatHours, plural, PROFILE_SECTIONS, type ProfileSection, sectionOrder, STATUS, STATUSES } from "@/lib/shared";
+import { formatHours, plural, PROFILE_SECTIONS, type ProfileSection, sectionOrder, STATUS, STATUSES, type StatusKey } from "@/lib/shared";
 import { getViewer } from "@/server/auth";
 import { getSteamGames, getSteamSummary, getUnlocks } from "@/server/achievements";
+import { getPlayer } from "@/server/progress";
 import { getActivityCalendar, getFavorites, getFeed, getFriendIds, getLibrary, getLists, getReviews, getUser, getUsers, getUserStats, getUserTaste } from "@/server/queries";
 
 export default async function ProfilePage({ params }: PageProps<"/u/[username]">) {
@@ -22,7 +25,7 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
   const user = await getUser(username);
   if (!user) notFound();
   const friendIds = await getFriendIds(user.id);
-  const [favorites, playing, recent, reviews, lists, stats, friends, activity, steam, platinums, recentUnlocks, rarest, taste, calendar] = await Promise.all([
+  const [favorites, playing, recent, reviews, lists, stats, friends, activity, steam, platinums, recentUnlocks, rarest, taste, calendar, player] = await Promise.all([
     getFavorites(user.id),
     getLibrary(user.id, { status: "playing", limit: 4 }),
     getLibrary(user.id, { limit: 4 }),
@@ -37,16 +40,21 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
     getUnlocks(user.id, "raras", 5),
     getUserTaste(user.id),
     getActivityCalendar(user.id),
+    getPlayer(user.id),
   ]);
   const base = `/u/${user.username}`;
   const mine = viewer?.id === user.id;
+  const owner = (status: StatusKey | null) => ({ id: user.id, status });
+  const earned = player.missions.reduce((n, m) => n + m.done, 0);
   const row = "grid grid-cols-4 gap-2.5";
   const grip = mine && <DragHandle />;
   const sections: Record<ProfileSection, { label: string; node: ReactNode }> = {
     favoritos: { label: "Jogos favoritos", node: (
       <Section lead={grip} title="Jogos favoritos">
-        {favorites.length ? (
-          <div className={row}>{favorites.map((f) => <Poster key={f.game.id} game={f.game} platinum={f.platinum} eager />)}</div>
+        {favorites.length && mine ? (
+          <FavoritesRow items={favorites} ownerId={user.id} className={row} />
+        ) : favorites.length ? (
+          <div className={row}>{favorites.map((f) => <Poster key={f.game.id} game={f.game} platinum={f.platinum} owner={owner(f.status)} eager />)}</div>
         ) : (
           <p className="text-[15px]">
             {mine ? <>Escolha até quatro em <Link href="/configuracoes" className="link font-semibold">Configurações</Link>, ou clique com o botão direito em um jogo.</> : "Nenhum favorito ainda."}
@@ -56,7 +64,7 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
     ) },
     jogando: { label: "Jogando agora", node: playing.length > 0 && (
       <Section lead={grip} title="Jogando agora" href={`${base}/jogos?status=jogando`}>
-        <div className={row}>{playing.map((e) => <Poster key={e.game.id} game={e.game} platinum={e.platinum} />)}</div>
+        <div className={row}>{playing.map((e) => <Poster key={e.game.id} game={e.game} platinum={e.platinum} owner={owner(e.status)} />)}</div>
       </Section>
     ) },
     platinas: { label: "Platinas", node: steam && (
@@ -65,7 +73,7 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
           <ul className={row}>
             {platinums.map((p) => (
               <li key={p.game.id}>
-                <Poster game={p.game} platinum />
+                <Poster game={p.game} platinum owner={owner(p.status)} />
                 <p className="mt-1 flex items-center gap-1.5 text-sm"><Trophy aria-hidden className="size-3.5 text-orange" />{plural(p.total, "conquista", "conquistas")}</p>
               </li>
             ))}
@@ -94,8 +102,8 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
           <ul className={row}>
             {recent.map((e) => (
               <li key={e.game.id}>
-                <Poster game={e.game} platinum={e.platinum} />
-                <p className="mt-1 truncate text-sm">{e.rating ? <Stars rating={e.rating} /> : e.status ? STATUS[e.status].label : e.hours !== null && formatHours(e.hours)} <LikedMark liked={e.liked} /></p>
+                <Poster game={e.game} platinum={e.platinum} owner={owner(e.status)} />
+                <p className="mt-1 flex items-center justify-between gap-2 text-sm">{e.rating ? <Stars rating={e.rating} /> : <span className="truncate">{e.status ? STATUS[e.status].label : e.hours !== null && formatHours(e.hours)}</span>} <LikedMark liked={e.liked} /></p>
               </li>
             ))}
           </ul>
@@ -122,6 +130,11 @@ export default async function ProfilePage({ params }: PageProps<"/u/[username]">
         </div>
         <aside>
           {user.bio && <Section title="Bio"><p className="prose-text">{user.bio}</p></Section>}
+          {(mine || earned > 0) && (
+            <Section title="Missões" href={`${base}/missoes`} more={mine ? "Ver missões" : "Todas"}>
+              {earned ? <MissionBadges missions={player.missions} /> : <p className="text-[15px]">Complete missões para ganhar XP e badges.</p>}
+            </Section>
+          )}
           <Section title="Notas" href={`${base}/estatisticas`} more="Estatísticas"><Histogram {...stats.ratings} /></Section>
           <Section title="Coleção" href={`${base}/jogos`} more="Todos">
             <ul className="space-y-1.5 text-[15px]">

@@ -34,7 +34,7 @@ export default async function ReviewPage({ params }: PageProps<"/review/[id]">) 
       <Backdrop url={game?.backdropUrl ?? null} />
       <div className={`wrap relative ${game?.backdropUrl ? "pt-44 sm:pt-72" : "pt-8"}`}>
         <div className="flex gap-5 sm:gap-9">
-          <div className="w-24 shrink-0 sm:w-40"><Poster game={review.game} platinum={review.platinum} eager /></div>
+          <div className="w-24 shrink-0 sm:w-40"><Poster game={review.game} platinum={review.platinum} owner={{ id: review.user.id, status: review.status }} eager /></div>
           <div className="min-w-0 flex-1">
             <p className="flex items-center gap-2 border-b border-line pb-3 text-[15px]">
               <UserLink user={review.user} className="shrink-0"><Avatar user={review.user} size={28} /></UserLink>
@@ -45,7 +45,7 @@ export default async function ReviewPage({ params }: PageProps<"/review/[id]">) 
               <span className="font-sans text-lg font-normal text-mute">{year(review.game.releaseDate)}</span>
             </h1>
             <p className="mt-1.5 flex flex-wrap items-center gap-2 text-[15px]">
-              <Stars rating={review.rating} className="text-xl text-green" />
+              <Stars rating={review.rating} className="text-xl" />
               <LikedMark liked={review.liked} />
               <ReplayMark replay={review.replay} />
               {review.playedOn && <span>Jogou em {formatDay(review.playedOn, { dateStyle: "long" })}</span>}

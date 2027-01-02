@@ -1,0 +1,1 @@
+ALTER TABLE "user" ADD COLUMN "profile_chroma" smallint DEFAULT 100 NOT NULL;

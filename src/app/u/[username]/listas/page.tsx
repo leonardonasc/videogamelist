@@ -15,7 +15,7 @@ export default async function UserListsPage({ params, searchParams }: PageProps<
   const lists = await getLists({ userId: user.id, viewerId: viewer?.id, limit: SIZE + 1, offset: (page - 1) * SIZE });
   return (
     <div className="mt-6">
-      {viewer?.id === user.id && <p className="mb-5"><Link href="/listas/nova" className="btn btn-green">Criar lista</Link></p>}
+      {viewer?.id === user.id && <p className="mb-5"><Link href="/listas/nova" className="btn btn-primary">Criar lista</Link></p>}
       {lists.length ? (
         <div className="grid gap-x-6 gap-y-9 sm:grid-cols-2 md:grid-cols-3">{lists.slice(0, SIZE).map((l) => <ListCard key={l.id} list={l} showOwner={false} />)}</div>
       ) : (

@@ -8,7 +8,7 @@ import { getArtHue } from "@/server/theme";
 
 async function Colors({ url }: { url: string }) {
   const hue = await getArtHue(url);
-  return hue === null ? null : <GameColors hue={hue} />;
+  return hue === null ? null : <GameColors color={{ hue, chroma: 100 }} />;
 }
 
 async function CountedTabs({ slug, gameId }: { slug: string; gameId: number }) {

@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell as BellIcon, CalendarDays, ChartColumn, CircleUserRound, Gamepad2, House, Library, List, ListPlus, Moon, Search, Settings, Sun, Trophy, Users } from "lucide-react";
+import { Bell as BellIcon, ChartColumn, CircleUserRound, Gamepad2, House, Library, List, ListPlus, Moon, Search, Settings, Sun, Target, Trophy, Users } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
@@ -19,7 +19,7 @@ function subscribeTheme(onChange: () => void) {
   return () => observer.disconnect();
 }
 
-function toggleTheme() {
+function switchTheme() {
   const next = document.documentElement.dataset.theme === "light" ? "dark" : "light";
   document.documentElement.dataset.theme = next;
   try {
@@ -27,11 +27,32 @@ function toggleTheme() {
   } catch {}
 }
 
+let running: ViewTransition | null = null;
+
+/** Troca o tema com o novo se abrindo em círculo a partir de `from` (ou do alto da página). */
+function toggleTheme(from?: Element) {
+  const root = document.documentElement;
+  if (!document.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return switchTheme();
+  const box = from?.getBoundingClientRect();
+  const [x, y] = box ? [box.left + box.width / 2, box.top + box.height / 2] : [innerWidth / 2, 0];
+  const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+  root.toggleAttribute("data-theme-changing", true);
+  const transition = document.startViewTransition(switchTheme);
+  running = transition;
+  transition.ready
+    .then(() => root.animate({ clipPath: [`circle(0 at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`] }, { duration: 450, easing: "ease-in-out", pseudoElement: "::view-transition-new(root)" }))
+    // Aba escondida ou outro clique no meio: o tema troca sem animação.
+    .catch(() => {});
+  void transition.finished.finally(() => {
+    if (running === transition) root.removeAttribute("data-theme-changing");
+  });
+}
+
 export function ThemeToggle() {
   const light = useSyncExternalStore(subscribeTheme, () => document.documentElement.dataset.theme === "light", () => false);
   const Icon = light ? Moon : Sun;
   return (
-    <button type="button" onClick={toggleTheme} aria-label={light ? "Usar tema escuro" : "Usar tema claro"} className={iconButton}>
+    <button type="button" onClick={(e) => toggleTheme(e.currentTarget)} aria-label={light ? "Usar tema escuro" : "Usar tema claro"} className={iconButton}>
       <Icon className="size-5" />
     </button>
   );
@@ -83,7 +104,7 @@ export function SearchBox({ viewer }: { viewer: Viewer | null }) {
       ? [
           { label: "Meu perfil", icon: CircleUserRound, run: () => go(base) },
           { label: "Meus jogos", icon: Library, run: () => go(`${base}/jogos`) },
-          { label: "Meu diário", icon: CalendarDays, run: () => go(`${base}/diario`) },
+          { label: "Minhas missões", icon: Target, run: () => go(`${base}/missoes`) },
           { label: "Minhas conquistas", icon: Trophy, run: () => go(`${base}/conquistas`) },
           { label: "Minhas estatísticas", icon: ChartColumn, run: () => go(`${base}/estatisticas`) },
           { label: "Criar lista", icon: ListPlus, run: () => go("/listas/nova") },
@@ -91,7 +112,7 @@ export function SearchBox({ viewer }: { viewer: Viewer | null }) {
       : [{ label: "Entrar", icon: CircleUserRound, run: () => go("/entrar") }]),
     ...LINKS.map(({ href, label, icon }) => ({ label, icon, run: () => go(href) })),
     ...(base ? [{ label: "Configurações", icon: Settings, run: () => go("/configuracoes") }] : []),
-    { label: "Trocar tema", icon: Moon, run: toggleTheme },
+    { label: "Trocar tema", icon: Moon, run: () => toggleTheme() },
   ];
   return (
     <>
@@ -115,12 +136,12 @@ function useAccountMenu(viewer: Viewer): MenuEntry[] {
     { label: "Início", onSelect: go("/") },
     { label: "Perfil", onSelect: go(base) },
     { label: "Jogos", onSelect: go(`${base}/jogos`) },
-    { label: "Diário", onSelect: go(`${base}/diario`) },
     { label: "Reviews", onSelect: go(`${base}/reviews`) },
     { label: "Listas", onSelect: go(`${base}/listas`) },
     { label: "Curtidas", onSelect: go(`${base}/curtidas`) },
     { label: "Amigos", onSelect: go(`${base}/amigos`) },
     { label: "Conquistas", onSelect: go(`${base}/conquistas`) },
+    { label: "Missões", onSelect: go(`${base}/missoes`) },
     { label: "Estatísticas", onSelect: go(`${base}/estatisticas`) },
     "separator",
     { label: "Configurações", onSelect: go("/configuracoes") },

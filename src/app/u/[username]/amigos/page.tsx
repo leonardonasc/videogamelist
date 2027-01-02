@@ -43,7 +43,7 @@ export default async function FriendsPage({ params }: PageProps<"/u/[username]/a
         ) : (
           <Empty>
             Nenhum amigo ainda.
-            {mine && <div className="mt-4"><Link href="/membros" className="btn btn-green">Encontrar amigos</Link></div>}
+            {mine && <div className="mt-4"><Link href="/membros" className="btn btn-primary">Encontrar amigos</Link></div>}
           </Empty>
         )}
       </Section>

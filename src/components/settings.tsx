@@ -99,7 +99,7 @@ export function ProfileForm({ profile }: { profile: Profile }) {
         <label htmlFor="p-bio" className="label">Bio</label>
         <textarea id="p-bio" name="bio" rows={4} maxLength={500} defaultValue={profile.bio ?? ""} className="field" />
       </div>
-      <button type="submit" disabled={pending} className="btn btn-green">{pending ? "Salvando…" : "Salvar perfil"}</button>
+      <button type="submit" disabled={pending} className="btn btn-primary">{pending ? "Salvando…" : "Salvar perfil"}</button>
     </form>
   );
 }

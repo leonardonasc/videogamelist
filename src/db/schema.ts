@@ -42,6 +42,8 @@ export const user = pgTable("user", {
   bannerPosition: smallint("banner_position").notNull().default(25),
   /** Matiz OKLCH (0 a 359) que tinge o perfil; nulo usa as cores do site. */
   profileHue: smallint("profile_hue"),
+  /** Intensidade dessa cor, em % da padrão: 0 é cinza, 150 é a mais viva. */
+  profileChroma: smallint("profile_chroma").notNull().default(100),
   /** Ordem das seções do perfil. O que faltar aqui vai para o fim. */
   profileOrder: text("profile_order").array().notNull().default(sql`'{}'`),
   createdAt: createdAt(),
@@ -184,7 +186,7 @@ export const favorites = pgTable(
   (t) => [primaryKey({ columns: [t.userId, t.gameId] })],
 );
 
-/** Registro no diário. Com texto vira review; sem data fica fora do diário. */
+/** Review de um jogo. Registros antigos, do tempo do diário, podem ter data e não ter texto. */
 export const logs = pgTable(
   "logs",
   {

@@ -1,55 +1,71 @@
 "use client";
 
+import Link from "next/link";
 import { Popover } from "radix-ui";
-import { type Level, levelOf, LEVELS, plural } from "@/lib/shared";
+import { type Rank, rankOf, RANKS, XP_RULES, xpFor } from "@/lib/progress";
 
-const number = (n: number) => (n >= 1000 ? `${n / 1000}k` : String(n));
+/** Estrela de `points` pontas centrada no emblema. */
+const star = (points: number, inner: number) =>
+  `M${Array.from({ length: points * 2 }, (_, i) => {
+    const r = i % 2 ? inner : 20;
+    const a = (i * Math.PI) / points - Math.PI / 2;
+    return `${(22 + r * Math.cos(a)).toFixed(2)} ${(22 + r * Math.sin(a)).toFixed(2)}`;
+  }).join("L")}Z`;
 
-/** Emblema hexagonal com a quantidade de jogos que dá o nível. */
-function Emblem({ level, size, locked }: { level: Level; size: number; locked?: boolean }) {
-  const color = locked ? "var(--c-control)" : level.color;
+const SHAPES: Record<Rank["shape"], string> = {
+  circle: "M22 4a18 18 0 1 1 0 36 18 18 0 1 1 0-36Z",
+  shield: "M22 3 38 8v14c0 10-7 16-16 19C13 38 6 32 6 22V8Z",
+  diamond: "M22 1.5 42.5 22 22 42.5 1.5 22Z",
+  hexagon: "M22 2 40 12v20L22 42 4 32V12Z",
+  octagon: "M14 3h16l11 11v16L30 41H14L3 30V14Z",
+  star: star(8, 15.5),
+  sun: star(14, 16.5),
+  crown: "M3 11l10 7 9-15 9 15 10-7-4 30H7Z",
+};
+
+function Emblem({ rank, size, children }: { rank: Rank; size: number; children?: number }) {
+  const digits = String(children ?? "").length;
   return (
-    <svg aria-hidden viewBox="0 0 40 44" width={size} height={size * 1.1} className="shrink-0">
-      <path d="M20 2 37 11.5v21L20 42 3 32.5v-21Z" fill={`color-mix(in oklab, ${color} 24%, var(--c-bg))`} stroke={color} strokeWidth="2.5" strokeLinejoin="round" />
-      <path d="M20 7.5 32.5 14.5v15L20 36.5 7.5 29.5v-15Z" fill="none" stroke={color} strokeOpacity=".4" strokeLinejoin="round" />
-      <text x="20" y="22.5" textAnchor="middle" dominantBaseline="central" fontSize={number(level.from).length > 2 ? 13 : 17} fontWeight="800" fill={locked ? "var(--c-mute)" : "var(--c-ink)"}>{number(level.from)}</text>
+    <svg aria-hidden viewBox="0 0 44 44" width={size} height={size} className="shrink-0">
+      <path d={SHAPES[rank.shape]} fill={`color-mix(in oklab, ${rank.color} 26%, var(--c-bg))`} stroke={rank.color} strokeWidth="2.5" strokeLinejoin="round" />
+      <text x="22" y={rank.shape === "crown" ? 29 : 22.5} textAnchor="middle" dominantBaseline="central" fontSize={digits > 2 ? 13 : 18} fontWeight="800" fill="var(--c-ink)">{children}</text>
     </svg>
   );
 }
 
-/** Nível do perfil pela quantidade de jogos; ao clicar, mostra todos os níveis. */
-export function LevelBadge({ games }: { games: number }) {
-  const level = levelOf(games);
-  if (!level) return null;
-  const next = LEVELS[LEVELS.indexOf(level) + 1];
-  const percent = next ? Math.floor(((games - level.from) / (next.from - level.from)) * 100) : 100;
+const number = (n: number) => n.toLocaleString("pt-BR");
+
+/** Nível do perfil; ao clicar, mostra quanto falta para o próximo e como ganhar XP. */
+export function LevelBadge({ level, xp, username }: { level: number; xp: number; username: string }) {
+  const rank = rankOf(level);
+  const [from, to] = [xpFor(level), xpFor(level + 1)];
   return (
     <Popover.Root>
-      <Popover.Trigger aria-label={`Nível ${level.label}: ver todos os níveis`} className="flex items-center gap-1.5 rounded py-0.5 text-sm font-semibold text-ink hover:brightness-110">
-        <Emblem level={level} size={28} /> {level.label}
+      <Popover.Trigger aria-label={`Nível ${level}: ver progresso`} title={`Nível ${level}`} className="rounded hover:brightness-110">
+        <Emblem rank={rank} size={28}>{level}</Emblem>
       </Popover.Trigger>
       <Popover.Portal>
-        <Popover.Content align="start" sideOffset={8} collisionPadding={12} aria-label="Níveis do perfil" className="dialog z-40 w-72 rounded-lg border border-line bg-panel p-4 text-[15px] shadow-2xl">
+        <Popover.Content align="start" sideOffset={8} collisionPadding={12} aria-label="Nível do perfil" className="dialog z-40 w-80 rounded-lg border border-line bg-panel p-4 text-[15px] shadow-2xl">
           <div className="flex items-center gap-3">
-            <Emblem level={level} size={48} />
+            <Emblem rank={rank} size={52}>{level}</Emblem>
             <div className="min-w-0 leading-snug">
-              <p className="font-semibold text-ink">{level.label}</p>
-              <p className="text-sm">{plural(games, "jogo", "jogos")} na conta</p>
+              <p className="font-semibold text-ink">Nível {level}</p>
+              <p className="text-sm tabular-nums">{number(xp)} XP</p>
             </div>
           </div>
           <div aria-hidden className="mt-3 h-1.5 overflow-hidden rounded-full bg-raised">
-            <div className="h-full rounded-full" style={{ width: `${percent}%`, background: level.color }} />
+            <div className="h-full rounded-full" style={{ width: `${((xp - from) / (to - from)) * 100}%`, background: rank.color }} />
           </div>
-          <p className="mt-1.5 text-sm">{next ? `${next.from - games === 1 ? "Falta" : "Faltam"} ${plural(next.from - games, "jogo", "jogos")} para ${next.label}.` : "Último nível alcançado."}</p>
-          <ul className="mt-3 space-y-1 border-t border-line pt-3">
-            {LEVELS.map((l) => (
-              <li key={l.from} aria-current={l === level || undefined} className={`flex items-center gap-2.5 ${l === level ? "font-semibold text-ink" : games < l.from ? "text-mute" : ""}`}>
-                <Emblem level={l} size={22} locked={games < l.from} />
-                {l.label}
-                <span className="ml-auto text-sm font-normal tabular-nums">{plural(l.from, "jogo", "jogos")}</span>
-              </li>
+          <p className="mt-1.5 text-sm">Faltam {number(to - xp)} XP para o nível {level + 1}.</p>
+          <ul className="mt-3 space-y-1 border-t border-line pt-3 text-sm">
+            {XP_RULES.map((r) => <li key={r.key} className="flex justify-between gap-3">{r.label}<span className="text-ink tabular-nums">+{r.xp}</span></li>)}
+          </ul>
+          <ul aria-label="Símbolos por nível" className="mt-3 flex justify-between border-t border-line pt-3">
+            {RANKS.map((r) => (
+              <li key={r.from} title={`A partir do nível ${r.from}`} className={level < r.from ? "opacity-35" : ""}><Emblem rank={r} size={32}>{r.from}</Emblem></li>
             ))}
           </ul>
+          <Link href={`/u/${username}/missoes`} className="btn mt-4 w-full">Ver missões</Link>
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>

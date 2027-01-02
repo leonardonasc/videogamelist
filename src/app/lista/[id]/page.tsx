@@ -54,7 +54,7 @@ export default async function ListPage({ params }: PageProps<"/lista/[id]">) {
             {items.map((item, i) => (
               <li key={item.game.id} className="flex gap-4 py-4">
                 {list.ranked && <span className="w-7 pt-1 text-right font-serif text-xl text-ink tabular-nums">{i + 1}</span>}
-                <div className="w-[70px] shrink-0"><Poster game={item.game} /></div>
+                <div className="w-[70px] shrink-0"><Poster game={item.game} owner={{ id: list.user.id, status: item.status }} /></div>
                 <div className="min-w-0">
                   <h2 className="font-serif text-xl leading-tight font-bold">
                     <Link href={`/jogo/${item.game.slug}`} className="link">{item.game.name}</Link>{" "}
@@ -69,7 +69,7 @@ export default async function ListPage({ params }: PageProps<"/lista/[id]">) {
           <ol className="poster-grid mt-6">
             {items.map((item, i) => (
               <li key={item.game.id}>
-                <Poster game={item.game} />
+                <Poster game={item.game} owner={{ id: list.user.id, status: item.status }} />
                 {list.ranked && <p className="mt-1 text-center text-sm tabular-nums">{i + 1}</p>}
               </li>
             ))}

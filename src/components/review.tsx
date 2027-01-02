@@ -7,11 +7,12 @@ import { useState } from "react";
 import { formatDay, year } from "@/lib/shared";
 import { deleteLog, setLike } from "@/server/actions";
 import type { Review } from "@/server/queries";
+import { Ago } from "./ago";
 import { ContextArea, MenuButton, type MenuEntry } from "./menu";
 import { copyLink, Poster } from "./poster";
 import { report, useApp } from "./providers";
 import { LikeButton } from "./social";
-import { LikedMark, ReplayMark, Stars } from "./stars";
+import { ReplayMark, Stars } from "./stars";
 import { Avatar, UserLink } from "./user";
 
 export function useReviewMenu(review: Review, afterDelete?: string): MenuEntry[] {
@@ -40,11 +41,11 @@ export function useReviewMenu(review: Review, afterDelete?: string): MenuEntry[]
         danger: true,
         onSelect: async () => {
           const sure = await app.confirm({
-            title: "Excluir este registro?",
-            description: `O registro de ${review.game.name}, com a review, as curtidas e os comentários, será apagado de vez.`,
+            title: `Excluir ${review.body ? "esta review" : "este registro"}?`,
+            description: `O que você escreveu sobre ${review.game.name}, com as curtidas e os comentários, será apagado de vez.`,
             action: "Excluir",
           });
-          if (sure && (await report(deleteLog(review.id), "Registro excluído.")) && afterDelete) router.push(afterDelete);
+          if (sure && (await report(deleteLog(review.id), review.body ? "Review excluída." : "Registro excluído.")) && afterDelete) router.push(afterDelete);
         },
       },
     );
@@ -79,7 +80,7 @@ export function ReviewCard({ review, showGame = true }: { review: Review; showGa
     <ContextArea entries={menu}>
       <article className="flex gap-4 border-b border-line py-5 last:border-b-0">
         {showGame ? (
-          <div className="w-[70px] shrink-0"><Poster game={review.game} platinum={review.platinum} /></div>
+          <div className="w-[70px] shrink-0"><Poster game={review.game} platinum={false} owner={{ id: review.user.id, status: review.status }} /></div>
         ) : (
           <UserLink user={review.user} className="shrink-0 self-start"><Avatar user={review.user} size={40} /></UserLink>
         )}
@@ -94,9 +95,8 @@ export function ReviewCard({ review, showGame = true }: { review: Review; showGa
             {showGame && <UserLink user={review.user} className="shrink-0"><Avatar user={review.user} size={22} /></UserLink>}
             <UserLink user={review.user} />
             <Stars rating={review.rating} />
-            <LikedMark liked={review.liked} />
             <ReplayMark replay={review.replay} />
-            {review.playedOn && <Link href={`/review/${review.id}`} className="hover:text-ink">{formatDay(review.playedOn)}</Link>}
+            <Link href={`/review/${review.id}`} className="hover:text-ink">{review.playedOn ? formatDay(review.playedOn) : <Ago date={review.createdAt} />}</Link>
           </p>
           <ReviewBody review={review} clamp />
           <div className="mt-3 flex items-center gap-4">
@@ -119,7 +119,7 @@ export function ReviewCard({ review, showGame = true }: { review: Review; showGa
 /** Botão de opções isolado, para a página da review. */
 export function ReviewOptions({ review }: { review: Review }) {
   return (
-    <MenuButton entries={useReviewMenu(review, `/u/${review.user.username}/diario`)} label="Opções da review" className="btn">
+    <MenuButton entries={useReviewMenu(review, `/u/${review.user.username}/reviews`)} label="Opções da review" className="btn">
       Opções
     </MenuButton>
   );

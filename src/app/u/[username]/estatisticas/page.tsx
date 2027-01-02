@@ -25,7 +25,7 @@ function Ranking({ rows }: { rows: { label: string; n: number; rating: number | 
                 <span className="tabular-nums">{r.n}</span>
               </span>
             </td>
-            <td className="text-right whitespace-nowrap tabular-nums">{r.rating ? `★ ${fmt(r.rating / 2, 1)}` : "sem nota"}</td>
+            <td className="text-right whitespace-nowrap tabular-nums">{r.rating ? <><span className="text-star">★</span> {fmt(r.rating / 2, 1)}</> : "sem nota"}</td>
           </tr>
         ))}
       </tbody>
@@ -105,7 +105,7 @@ export default async function StatsPage({ params }: PageProps<"/u/[username]/est
       {longest.length > 0 && (
         <Section title="Mais horas">
           <ul className="grid grid-cols-3 gap-2.5 sm:grid-cols-6">
-            {longest.map((l) => <li key={l.game.id}><Poster game={l.game} platinum={l.platinum} /><p className="mt-1 text-center text-sm">{fmt(l.hours!, 1)} h</p></li>)}
+            {longest.map((l) => <li key={l.game.id}><Poster game={l.game} platinum={l.platinum} owner={{ id: user.id, status: l.status }} /><p className="mt-1 text-center text-sm">{fmt(l.hours!, 1)} h</p></li>)}
           </ul>
         </Section>
       )}

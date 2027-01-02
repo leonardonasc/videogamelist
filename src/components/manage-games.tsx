@@ -53,12 +53,12 @@ function ClearForm({ steam, onClose }: { steam: boolean; onClose: () => void }) 
         Todos os jogos saem da sua conta, com status, notas, horas, datas, curtidas, conquistas, favoritos e banner. <strong className="text-ink">Não dá para desfazer.</strong> Suas listas e amigos continuam.
       </p>
       <label className={option}>
-        <input type="checkbox" checked={logs} onChange={(e) => setLogs(e.target.checked)} className="mt-1 size-4 shrink-0 accent-(--c-green)" />
-        <span><span className="block text-ink">Apagar também o diário e as reviews</span>Sem marcar, eles continuam no seu perfil.</span>
+        <input type="checkbox" checked={logs} onChange={(e) => setLogs(e.target.checked)} className="mt-1 size-4 shrink-0 accent-accent" />
+        <span><span className="block text-ink">Apagar também as reviews</span>Sem marcar, elas continuam no seu perfil.</span>
       </label>
       {steam && (
         <label className={option}>
-          <input type="checkbox" checked={reimport} onChange={(e) => setReimport(e.target.checked)} className="mt-1 size-4 shrink-0 accent-(--c-green)" />
+          <input type="checkbox" checked={reimport} onChange={(e) => setReimport(e.target.checked)} className="mt-1 size-4 shrink-0 accent-accent" />
           <span><span className="block text-ink">Trazer os jogos da Steam de novo</span>Sem marcar, os que já foram importados ficam em Gerenciar jogos, na aba Escondidos.</span>
         </label>
       )}
@@ -133,7 +133,7 @@ function Picker({ hidden }: { hidden: boolean }) {
     if (!hidden) {
       const sure = await app.confirm({
         title: `Remover ${amount}?`,
-        description: "Saem da sua conta com notas, horas, datas e conquistas, e a Steam não traz de volta. Reviews e registros do diário continuam.",
+        description: "Saem da sua conta com notas, horas, datas e conquistas, e a Steam não traz de volta. Suas reviews continuam.",
         action: "Remover",
       });
       if (!sure) return;
@@ -152,14 +152,14 @@ function Picker({ hidden }: { hidden: boolean }) {
     <>
       <input type="search" aria-label="Filtrar jogos" placeholder="Filtrar pelo nome" value={query} onChange={(e) => setQuery(e.target.value)} className="field" />
       <label className="mt-3 flex items-center gap-3 border-b border-line px-1 pb-2 text-sm">
-        <input type="checkbox" checked={all} disabled={!list.length} onChange={(e) => mark(list.map((g) => g.id), e.target.checked)} className="size-4 accent-(--c-green)" />
+        <input type="checkbox" checked={all} disabled={!list.length} onChange={(e) => mark(list.map((g) => g.id), e.target.checked)} className="size-4 accent-accent" />
         Selecionar {term ? "os encontrados" : "todos"} ({list.length})
       </label>
       <ul className="h-[45dvh] overflow-y-auto">
         {list.map((g) => (
           <li key={g.id} className="[contain-intrinsic-size:auto_3.5rem] [content-visibility:auto]">
             <label className="flex cursor-pointer items-center gap-3 rounded px-1 py-1.5 hover:bg-raised">
-              <input type="checkbox" checked={chosen.has(g.id)} onChange={(e) => mark([g.id], e.target.checked)} className="size-4 shrink-0 accent-(--c-green)" />
+              <input type="checkbox" checked={chosen.has(g.id)} onChange={(e) => mark([g.id], e.target.checked)} className="size-4 shrink-0 accent-accent" />
               <span className="w-7 shrink-0"><Cover game={{ ...g, slug: "", releaseDate: null, platforms: [] }} sizes="32px" /></span>
               <span className="min-w-0 flex-1 truncate text-[15px] text-ink">{g.name}</span>
               <span className="shrink-0 text-sm text-mute">{g.private ? "privado na Steam" : !!g.hours && formatHours(g.hours)}</span>
@@ -169,7 +169,7 @@ function Picker({ hidden }: { hidden: boolean }) {
         {!list.length && <li className="py-8 text-center text-[15px]">Nenhum jogo com “{query.trim()}”.</li>}
       </ul>
       <div className="mt-4 flex justify-end">
-        <button type="button" disabled={pending || !chosen.size} onClick={() => void apply()} className={`btn ${hidden ? "btn-green" : "btn-red"}`}>
+        <button type="button" disabled={pending || !chosen.size} onClick={() => void apply()} className={`btn ${hidden ? "btn-primary" : "btn-red"}`}>
           {pending ? "Salvando…" : `${hidden ? "Mostrar de novo" : "Remover"}${chosen.size ? ` ${amount}` : ""}`}
         </button>
       </div>

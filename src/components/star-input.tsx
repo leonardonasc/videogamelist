@@ -54,7 +54,7 @@ export function StarInput({
             </svg>
             <svg
               viewBox="0 0 24 24"
-              className="absolute inset-0 fill-green p-[1px]"
+              className="absolute inset-0 fill-star p-[1px]"
               style={{ clipPath: `inset(0 ${100 - fill}% 0 0)` }}
               aria-hidden
             >

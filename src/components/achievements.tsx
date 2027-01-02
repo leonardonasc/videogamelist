@@ -6,11 +6,14 @@ import type { Unlock } from "@/server/achievements";
 import type { Achievement } from "@/server/steam";
 import { Secret } from "./secret";
 
+/** O servidor antigo da Steam não recebe os ícones das conquistas novas, e há endereços dele já gravados no banco. */
+const iconUrl = (url: string) => url.replace("https://cdn.akamai.steamstatic.com/steamcommunity/public/images/", "https://shared.akamai.steamstatic.com/community_assets/images/");
+
 export function AchievementIcon({ icon, size = 48, locked }: { icon: string | null; size?: number; locked?: boolean }) {
   const look = `shrink-0 rounded-[4px] bg-raised ${locked ? "opacity-45 grayscale" : ""}`;
   return icon ? (
     // eslint-disable-next-line @next/next/no-img-element -- a Steam já entrega o ícone com 64px
-    <img src={icon} alt="" width={size} height={size} loading="lazy" className={`${look} object-cover`} style={{ width: size, height: size }} />
+    <img src={iconUrl(icon)} alt="" width={size} height={size} loading="lazy" className={`${look} object-cover`} style={{ width: size, height: size }} />
   ) : (
     <span aria-hidden className={`${look} flex items-center justify-center`} style={{ width: size, height: size }}><Trophy className="size-1/2 text-mute" /></span>
   );
@@ -40,7 +43,7 @@ export function AchievementRow({ achievement: a, unlockedAt, track }: { achievem
         <div className={`relative flex h-18 items-center justify-center overflow-hidden rounded-t-[4px] bg-raised sm:h-20 ${track && !has ? "opacity-50 grayscale" : ""}`}>
           {a.icon && (
             // eslint-disable-next-line @next/next/no-img-element -- a própria arte, desfocada, preenche as laterais
-            <img src={a.icon} alt="" loading="lazy" className="absolute inset-0 size-full scale-150 object-cover opacity-60 blur-lg" />
+            <img src={iconUrl(a.icon)} alt="" loading="lazy" className="absolute inset-0 size-full scale-150 object-cover opacity-60 blur-lg" />
           )}
           <span className="relative"><AchievementIcon icon={a.icon} size={60} /></span>
         </div>
@@ -114,7 +117,7 @@ export function Progress({ done, total, label }: { done: number; total: number; 
         <span className="text-ink tabular-nums">{percent}%</span>
       </p>
       <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-raised">
-        <div className={`h-full rounded-full ${done === total ? "bg-orange" : "bg-green"}`} style={{ width: `${percent}%` }} />
+        <div className={`h-full rounded-full ${done === total ? "bg-orange" : "bg-accent"}`} style={{ width: `${percent}%` }} />
       </div>
     </div>
   );

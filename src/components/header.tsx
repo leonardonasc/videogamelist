@@ -1,4 +1,6 @@
+import Image from "next/image";
 import Link from "next/link";
+import logo from "@/app/icon.svg";
 import type { Viewer } from "@/server/auth";
 import { Bell, NavLinks, SearchBox, TabBar, ThemeToggle, UserMenu } from "./header-client";
 
@@ -7,8 +9,8 @@ const row = "mx-auto flex h-14 w-full max-w-[1200px] items-center gap-2 px-4";
 
 function Wordmark() {
   return (
-    <Link href="/" className="mr-3 shrink-0 text-lg font-extrabold tracking-tight text-ink">
-      videogamelist
+    <Link href="/" title="videogamelist" className="mr-3 shrink-0">
+      <Image src={logo} alt="videogamelist" width={34} height={34} unoptimized loading="eager" />
     </Link>
   );
 }
@@ -39,7 +41,7 @@ export function Header({ viewer }: { viewer: Viewer | null }) {
                 <UserMenu viewer={viewer} />
               </>
             ) : (
-              <Link href="/entrar" className="btn btn-green ml-1">Entrar</Link>
+              <Link href="/entrar" className="btn btn-primary ml-1">Entrar</Link>
             )}
           </div>
         </div>

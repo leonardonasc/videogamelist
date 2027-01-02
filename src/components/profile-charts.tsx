@@ -19,10 +19,10 @@ export function GenreBars({ genres }: { genres: { label: string; n: number }[] }
 
 /** Faixas fixas: a cor quer dizer a mesma coisa em todos os perfis. */
 const STEPS = [
-  { from: 0, color: "var(--c-raised)", label: "nada" },
-  { from: 1, color: "color-mix(in oklab, var(--c-accent) 35%, var(--c-raised))", label: "1" },
-  { from: 2, color: "color-mix(in oklab, var(--c-accent) 55%, var(--c-raised))", label: "2 a 3" },
-  { from: 4, color: "color-mix(in oklab, var(--c-accent) 77%, var(--c-raised))", label: "4 a 7" },
+  { from: 0, color: "var(--c-empty)", label: "nada" },
+  { from: 1, color: "color-mix(in oklab, var(--c-accent) 38%, var(--c-empty))", label: "1" },
+  { from: 2, color: "color-mix(in oklab, var(--c-accent) 57%, var(--c-empty))", label: "2 a 3" },
+  { from: 4, color: "color-mix(in oklab, var(--c-accent) 78%, var(--c-empty))", label: "4 a 7" },
   { from: 8, color: "var(--c-accent)", label: "8 ou mais" },
 ];
 const colorOf = (n: number) => STEPS.findLast((s) => n >= s.from)!.color;
@@ -68,7 +68,7 @@ export function ActivityCalendar({ days: all, weeks = 53 }: { days: ActivityDay[
         </div>
       </div>
       <div className={`mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs ${wide ? "" : "max-w-[300px]"}`}>
-        <p title="Conquistas desbloqueadas, registros no diário e mudanças de status">{summary}</p>
+        <p title="Conquistas desbloqueadas, reviews e mudanças de status">{summary}</p>
         <p aria-hidden className="flex items-center gap-[3px] text-mute">
           {wide && <span className="mr-1">Menos</span>}
           {STEPS.map((s) => <span key={s.from} title={`${s.label} no dia`} className="size-2.5 rounded-[2px]" style={{ background: s.color }} />)}

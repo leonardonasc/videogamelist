@@ -1,6 +1,6 @@
 "use client";
 
-import { BookOpen, CalendarDays, Copy, Gamepad2, List, UserMinus, UserPlus } from "lucide-react";
+import { BookOpen, Copy, Gamepad2, List, PenLine, UserMinus, UserPlus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
@@ -37,7 +37,7 @@ export function UserLink({ user, children, className = "" }: { user: UserCard; c
   const menu: MenuEntry[] = [
     { label: `Perfil de ${user.name}`, icon: BookOpen, onSelect: () => router.push(base) },
     { label: "Jogos", icon: Gamepad2, onSelect: () => router.push(`${base}/jogos`) },
-    { label: "Diário", icon: CalendarDays, onSelect: () => router.push(`${base}/diario`) },
+    { label: "Reviews", icon: PenLine, onSelect: () => router.push(`${base}/reviews`) },
     { label: "Listas", icon: List, onSelect: () => router.push(`${base}/listas`) },
     "separator",
   ];

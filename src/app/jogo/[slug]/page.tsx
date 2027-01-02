@@ -121,7 +121,7 @@ async function Community({ gameId }: { gameId: number }) {
         </Section>
       )}
       {!viewer && (
-        <p className="mt-10 text-center"><Link href="/entrar" className="btn btn-green">Entrar para registrar este jogo</Link></p>
+        <p className="mt-10 text-center"><Link href="/entrar" className="btn btn-primary">Entrar para registrar este jogo</Link></p>
       )}
     </>
   );

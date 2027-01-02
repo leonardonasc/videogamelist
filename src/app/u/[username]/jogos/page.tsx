@@ -1,9 +1,7 @@
 import { notFound } from "next/navigation";
 import { LibrarySearch } from "@/components/game-search";
 import { ManageGames } from "@/components/manage-games";
-import { PlatformIcon } from "@/components/platform-icon";
-import { Poster } from "@/components/poster";
-import { LikedMark, Stars } from "@/components/stars";
+import { LibraryGrid } from "@/components/library-grid";
 import { Empty, first, Pager, Pills, toPage } from "@/components/ui";
 import { STATUS, STATUSES } from "@/lib/shared";
 import { hasLastPlayed } from "@/server/achievements";
@@ -52,21 +50,7 @@ export default async function LibraryPage({ params, searchParams }: PageProps<"/
         <Pills items={sorts.map((s) => ({ href: href(path, s.key), label: s.label, active: s.key === sort }))} />
       </div>
       {items.length ? (
-        <ul className="poster-grid">
-          {items.slice(0, SIZE).map((e) => (
-            <li key={e.game.id}>
-              <Poster game={e.game} platinum={e.platinum} />
-              <p className="mt-1 flex min-h-5 items-center gap-1.5 text-sm">
-                <Stars rating={e.rating} className="text-mute" /> <LikedMark liked={e.liked} />
-                <span className="ml-auto flex shrink-0 items-center gap-1.5 text-mute">
-                  {/* Nota, horas e símbolo não cabem juntos embaixo da capa. */}
-                  {!!e.hours && (!e.rating || sort === "horas") && <span className="tabular-nums">{Math.max(1, Math.round(e.hours)).toLocaleString("pt-BR")}h</span>}
-                  {e.platform && !(e.rating && e.hours && sort === "horas") && <PlatformIcon name={e.platform} />}
-                </span>
-              </p>
-            </li>
-          ))}
-        </ul>
+        <LibraryGrid key={href(path, sort, page)} items={items.slice(0, SIZE)} ownerId={user.id} details showHours={sort === "horas"} />
       ) : (
         <Empty>{search ? `Nenhum jogo com “${search}”${status ? ` em “${STATUS[status].label}”` : ""}.` : status ? `Nenhum jogo em “${STATUS[status].label}”.` : "Nenhum jogo na conta ainda."}</Empty>
       )}

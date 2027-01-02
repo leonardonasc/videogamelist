@@ -109,6 +109,7 @@ export async function getSteamGames(userId: string, opts: { sort: (typeof STEAM_
   return db
     .select({
       game: gameCard,
+      status: entries.status,
       minutes: steamGames.minutes,
       lastPlayedAt: steamGames.lastPlayedAt,
       unlocked: steamGames.unlocked,
@@ -117,6 +118,7 @@ export async function getSteamGames(userId: string, opts: { sort: (typeof STEAM_
     })
     .from(steamGames)
     .innerJoin(games, eq(games.id, steamGames.gameId))
+    .leftJoin(entries, and(eq(entries.userId, steamGames.userId), eq(entries.gameId, steamGames.gameId)))
     .where(and(eq(steamGames.userId, userId), visible, opts.perfect ? isPerfect : undefined))
     .orderBy(order, desc(steamGames.unlocked), asc(games.id))
     .limit(opts.limit)

@@ -78,14 +78,14 @@ function BannerPicker({ current, onDone }: { current: Banner | null; onDone: () 
               max={100}
               value={chosen.position}
               onChange={(e) => setChosen({ ...chosen, position: Number(e.target.value) })}
-              className="flex-1 accent-(--c-green)"
+              className="flex-1 accent-accent"
             />
           </label>
           <div className="flex items-center gap-2">
             {current && (
               <button type="button" disabled={pending} onClick={() => save(null, "Banner removido.")} className="px-2 text-sm text-mute hover:text-red">Remover</button>
             )}
-            <button type="button" disabled={pending} onClick={() => save(chosen, "Banner atualizado.")} className="btn btn-green">
+            <button type="button" disabled={pending} onClick={() => save(chosen, "Banner atualizado.")} className="btn btn-primary">
               {pending ? "Salvando…" : "Usar como banner"}
             </button>
           </div>
@@ -102,7 +102,7 @@ function BannerPicker({ current, onDone }: { current: Banner | null; onDone: () 
                   aria-label={`Imagem ${i + 1} de ${chosen.gameName}`}
                   aria-pressed={url === chosen.url}
                   onClick={() => setChosen({ ...chosen, url })}
-                  className={`relative block h-16 w-28 overflow-hidden rounded-[4px] ${url === chosen.url ? "ring-2 ring-green" : "opacity-75 hover:opacity-100"}`}
+                  className={`relative block h-16 w-28 overflow-hidden rounded-[4px] ${url === chosen.url ? "ring-2 ring-accent" : "opacity-75 hover:opacity-100"}`}
                 >
                   <Picture url={url} sizes="112px" />
                 </button>
@@ -122,7 +122,7 @@ function BannerPicker({ current, onDone }: { current: Banner | null; onDone: () 
                 onClick={() => setChosen({ gameId: game.id, gameName: game.name, url: game.images[0], position: 25 })}
                 className="group block w-full text-left"
               >
-                <span className={`relative block aspect-[16/7] overflow-hidden rounded-[4px] bg-raised ${game.id === chosen?.gameId ? "ring-2 ring-green" : ""}`}>
+                <span className={`relative block aspect-[16/7] overflow-hidden rounded-[4px] bg-raised ${game.id === chosen?.gameId ? "ring-2 ring-accent" : ""}`}>
                   <Picture url={game.images[0]} sizes="220px" />
                 </span>
                 <span className="mt-1 block truncate text-sm group-hover:text-ink">{game.name}</span>

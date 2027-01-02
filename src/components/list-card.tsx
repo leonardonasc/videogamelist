@@ -76,7 +76,7 @@ export function ListCard({ list, showOwner = true }: { list: ListSummary; showOw
               )}
             </span>
           ))}
-          <span className="absolute inset-0 z-10 rounded-[4px] border-[3px] border-transparent transition-colors group-hover/list:border-[#00e054]" />
+          <span className="absolute inset-0 z-10 rounded-[4px] border-[3px] border-transparent transition-colors group-hover/list:border-star" />
         </Link>
         <h3 className="mt-2.5 font-serif text-lg leading-snug font-bold break-words">
           <Link href={`/lista/${list.id}`} className="link">{list.title}</Link>

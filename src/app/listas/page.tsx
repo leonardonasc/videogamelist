@@ -15,7 +15,7 @@ export default async function ListsPage({ searchParams }: PageProps<"/listas">) 
   const lists = await getLists({ popular: !recent, limit: SIZE + 1, offset: (page - 1) * SIZE });
   return (
     <div className="wrap">
-      <PageTitle actions={<Link href={viewer ? "/listas/nova" : "/entrar?voltar=/listas/nova"} className="btn btn-green">Criar lista</Link>}>Listas</PageTitle>
+      <PageTitle actions={<Link href={viewer ? "/listas/nova" : "/entrar?voltar=/listas/nova"} className="btn btn-primary">Criar lista</Link>}>Listas</PageTitle>
       <div className="mt-4 mb-6">
         <Pills items={[
           { href: "/listas", label: "Populares", active: !recent },

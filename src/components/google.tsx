@@ -79,7 +79,7 @@ export function GooglePanel({ linked, enabled, error }: { linked: boolean; enabl
                 : "A entrada pelo Google ainda não foi configurada neste site."}
           </p>
         </div>
-        {!linked && enabled && <button type="button" disabled={busy} onClick={() => void link()} className="btn btn-green">{busy ? "Abrindo o Google…" : "Vincular Google"}</button>}
+        {!linked && enabled && <button type="button" disabled={busy} onClick={() => void link()} className="btn btn-primary">{busy ? "Abrindo o Google…" : "Vincular Google"}</button>}
       </div>
     </div>
   );

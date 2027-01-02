@@ -44,12 +44,12 @@ export function ProfileTabs({ username }: { username: string }) {
   const tabs: [string, string][] = [
     ["", "Perfil"],
     ["/jogos", "Jogos"],
-    ["/diario", "Diário"],
     ["/reviews", "Reviews"],
     ["/listas", "Listas"],
     ["/curtidas", "Curtidas"],
     ["/amigos", "Amigos"],
     ["/conquistas", "Conquistas"],
+    ["/missoes", "Missões"],
     ["/estatisticas", "Estatísticas"],
   ];
   return <Tabs label="Seções do perfil" base={`/u/${username}`} tabs={tabs} className="mt-6 rounded-md border border-line bg-panel px-2" />;
@@ -68,7 +68,7 @@ export function ListProgress({ gameIds }: { gameIds: number[] }) {
         <span className="text-ink tabular-nums">{percent}%</span>
       </p>
       <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-raised">
-        <div className="h-full rounded-full bg-green" style={{ width: `${percent}%` }} />
+        <div className="h-full rounded-full bg-accent" style={{ width: `${percent}%` }} />
       </div>
     </div>
   );

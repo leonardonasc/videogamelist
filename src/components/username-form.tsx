@@ -49,7 +49,7 @@ export function UsernameForm({ current, back }: { current: string; back?: string
           <p className="mt-1 text-sm text-mute">Letras, números e _. Vira o endereço do seu perfil e não muda depois.</p>
         </div>
         {error && <p role="alert" className="text-[15px] text-red">{error}</p>}
-        <button type="submit" disabled={busy} className="btn btn-green h-10 w-full">{busy ? "Aguarde…" : "Continuar"}</button>
+        <button type="submit" disabled={busy} className="btn btn-primary h-10 w-full">{busy ? "Aguarde…" : "Continuar"}</button>
       </form>
     </div>
   );

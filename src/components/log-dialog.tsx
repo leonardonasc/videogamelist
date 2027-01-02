@@ -14,7 +14,6 @@ import { STATUS_OPTIONS } from "./status-options";
 
 export type LogDraft = {
   id: number;
-  playedOn: string | null;
   rating: number | null;
   liked: boolean;
   replay: boolean;
@@ -22,13 +21,12 @@ export type LogDraft = {
   body: string | null;
 };
 
-/** Registro no diário, com review opcional. */
+/** Review de um jogo. */
 export function LogDialog({ game, draft, onClose }: { game: GameCard; draft?: LogDraft; onClose: () => void }) {
   const { entryOf, reload } = useApp();
   const current = entryOf(game.id);
   const [rating, setRating] = useState(draft ? draft.rating : current.rating);
   const [liked, setLiked] = useState(draft ? draft.liked : current.liked);
-  const [dated, setDated] = useState(draft ? !!draft.playedOn : true);
   const [saving, setSaving] = useState(false);
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
@@ -39,7 +37,7 @@ export function LogDialog({ game, draft, onClose }: { game: GameCard; draft?: Lo
       saveLog({
         id: draft?.id,
         gameId: game.id,
-        playedOn: dated ? String(form.get("playedOn")) || null : null,
+        today: today(),
         rating,
         liked,
         replay: form.has("replay"),
@@ -48,7 +46,7 @@ export function LogDialog({ game, draft, onClose }: { game: GameCard; draft?: Lo
         status: draft ? undefined : (String(form.get("status")) as StatusKey),
         platform: draft ? undefined : String(form.get("platform") ?? ""),
       }),
-      draft ? "Registro atualizado." : `${game.name} registrado.`,
+      draft ? "Review atualizada." : "Review publicada.",
     );
     setSaving(false);
     if (ok) {
@@ -58,7 +56,7 @@ export function LogDialog({ game, draft, onClose }: { game: GameCard; draft?: Lo
   }
 
   return (
-    <Dialog title={draft ? "Editar registro" : "Registrar jogo"} onClose={onClose}>
+    <Dialog title={draft ? "Editar review" : "Escrever review"} onClose={onClose}>
       <form onSubmit={submit} className="flex gap-5">
         <div className="hidden w-32 shrink-0 sm:block">
           <Cover game={game} />
@@ -69,29 +67,15 @@ export function LogDialog({ game, draft, onClose }: { game: GameCard; draft?: Lo
           </p>
           <div className="flex min-h-9 flex-wrap items-center gap-x-5 gap-y-2 text-sm">
             <label className="flex items-center gap-2">
-              <input type="checkbox" checked={dated} onChange={(e) => setDated(e.target.checked)} className="size-4 accent-[#00812f]" />
-              Joguei em
-            </label>
-            {dated && (
-              <input
-                type="date"
-                name="playedOn"
-                aria-label="Data em que jogou"
-                required
-                defaultValue={draft?.playedOn ?? today()}
-                className="field w-auto py-1"
-              />
-            )}
-            <label className="flex items-center gap-2">
-              <input type="checkbox" name="replay" defaultChecked={draft?.replay} className="size-4 accent-[#00812f]" />
+              <input type="checkbox" name="replay" defaultChecked={draft?.replay} className="size-4 accent-accent" />
               Já tinha jogado antes
             </label>
           </div>
           <div>
-            <label htmlFor="log-body" className="label">Review (opcional)</label>
-            <textarea id="log-body" name="body" rows={6} maxLength={20000} defaultValue={draft?.body ?? ""} className="field" />
+            <label htmlFor="log-body" className="label">Review</label>
+            <textarea id="log-body" name="body" rows={6} required maxLength={20000} defaultValue={draft?.body ?? ""} className="field" />
             <label className="mt-2 flex items-center gap-2 text-sm">
-              <input type="checkbox" name="spoilers" defaultChecked={draft?.spoilers} className="size-4 accent-[#00812f]" />
+              <input type="checkbox" name="spoilers" defaultChecked={draft?.spoilers} className="size-4 accent-accent" />
               Contém spoilers
             </label>
           </div>
@@ -103,7 +87,7 @@ export function LogDialog({ game, draft, onClose }: { game: GameCard; draft?: Lo
             <div>
               <span className="label">Curtir</span>
               <button type="button" aria-pressed={liked} aria-label="Curtir" onClick={() => setLiked(!liked)} className="block">
-                <Heart className={`size-7 ${liked ? "fill-orange text-orange" : "fill-control text-control"}`} />
+                <Heart className={`size-7 ${liked ? "fill-heart text-heart" : "fill-control text-control"}`} />
               </button>
             </div>
             {!draft && (
@@ -124,7 +108,7 @@ export function LogDialog({ game, draft, onClose }: { game: GameCard; draft?: Lo
                 />
               </div>
             )}
-            <button type="submit" disabled={saving} className="btn btn-green ml-auto self-end">
+            <button type="submit" disabled={saving} className="btn btn-primary ml-auto self-end">
               {saving ? "Salvando…" : "Salvar"}
             </button>
           </div>
